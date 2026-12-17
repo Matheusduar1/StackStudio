@@ -68,6 +68,7 @@ button {
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 hr.resizer:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
@@ -132,7 +133,7 @@ hr.resizer:focus-visible {
   position: absolute;
   top: calc(100% + 2px);
   left: 0;
-  min-width: 225px;
+  min-width: 235px;
   margin: 0;
   padding: 5px;
   list-style: none;
@@ -710,6 +711,21 @@ body.alt-eyedropper #editor-canvas {
   text-overflow: ellipsis;
 }
 
+.status-dims-btn {
+  padding: 1px 6px;
+  font: 11px var(--font-mono);
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.status-dims-btn:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
 .github-link {
   display: inline-flex;
   align-items: center;
@@ -825,6 +841,38 @@ body.alt-eyedropper #editor-canvas {
   font-size: 12px;
   color: var(--text-muted);
   line-height: 1.5;
+}
+
+.resize-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.field-stack select {
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text);
+}
+
+.anchor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.anchor-grid[hidden] {
+  display: none;
 }
 
 .shortcuts-table {

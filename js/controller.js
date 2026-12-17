@@ -1,0 +1,775 @@
+class SpriteStackController {
+  constructor(model, view) {
+    this.model = model;
+    this.view = view;
+
+    // Estados de interação
+    this.isSpacePressed = false;
+    this.isAltPressed = false;
+    this.isDrawing2D = false;
+    this.drawMode2D = null; // "paint" | "erase" | "line" | "pan"
+    this.lastCell2D = null;
+    this.lineStart = null;
+    this.panStart = null;
+
+    this.isInteracting3D = false;
+    this.isMiddlePan3D = false;
+    this.lastPointer3D = null;
+
+    this.menuOpen = false;
+    this.recordingShortcutAction = null;
+
+    this.bindModelEvents();
+    this.bindMenuBar();
+    this.bindActionsAndControls();
+    this.bindEditor2D();
+    this.bindPreview3D();
+    this.bindResizers();
+    this.bindKeyboard();
+    this.startAnimationLoop();
+
+    // Carrega exemplo inicial para visualização imediata e abre modal de dimensões
+    this.model.loadPresetCar();
+    this.view.dom.modalNew.showModal();
+  }
+
+  /* ==================== EVENTOS DO MODEL ==================== */
+
+  bindModelEvents() {
+    this.model.on("voxelsChanged", () => {
+      this.view.cacheDirty = true;
+      this.view.render2D();
+      this.view.render3D();
+      this.view.updateStripThumbnails();
+    });
+
+    this.model.on("projectChanged", () => {
+      this.view.renderAll();
+    });
+
+    this.model.on("uiChanged", () => {
+      this.view.syncUI(this.isAltPressed);
+      this.view.renderPalette();
+      this.view.render2D();
+    });
+
+    this.model.on("paletteChanged", () => {
+      this.view.renderPalette();
+    });
+
+    this.model.on("previewChanged", () => {
+      this.view.syncUI(this.isAltPressed);
+      this.view.render3D();
+    });
+
+    this.model.on("shortcutsChanged", () => {
+      this.view.syncShortcutHints();
+      if (this.view.dom.modalShortcuts.open) {
+        this.view.renderShortcutsTable(this.recordingShortcutAction);
+      }
+    });
+  }
+
+  /* ==================== MENU ESTILO PHOTOSHOP ==================== */
+
+  bindMenuBar() {
+    const items = document.querySelectorAll(".menu-item");
+
+    const closeAll = () => {
+      items.forEach((item) => {
+        item.classList.remove("open");
+        item.querySelector("button")?.setAttribute("aria-expanded", "false");
+      });
+      this.menuOpen = false;
+    };
+
+    items.forEach((item) => {
+      const trigger = item.querySelector(":scope > button");
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const willOpen = !item.classList.contains("open");
+        closeAll();
+        if (willOpen) {
+          item.classList.add("open");
+          trigger.setAttribute("aria-expanded", "true");
+          this.menuOpen = true;
+        }
+      });
+
+      item.addEventListener("mouseenter", () => {
+        if (!this.menuOpen) return;
+        closeAll();
+        item.classList.add("open");
+        trigger.setAttribute("aria-expanded", "true");
+        this.menuOpen = true;
+      });
+    });
+
+    document.addEventListener("click", () => closeAll());
+    this.closeMenus = closeAll;
+  }
+
+  /* ==================== AÇÕES DE UI, MODAIS E PALETA ==================== */
+
+  bindActionsAndControls() {
+    const d = this.view.dom;
+
+    document.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("[data-action]");
+      if (actionBtn) {
+        this.runAction(actionBtn.dataset.action);
+        this.closeMenus();
+        return;
+      }
+
+      const axisBtn = e.target.closest("[data-axis]");
+      if (axisBtn) {
+        this.model.setAxis(axisBtn.dataset.axis);
+        this.closeMenus();
+        return;
+      }
+
+      const toolBtn = e.target.closest("[data-tool]");
+      if (toolBtn) {
+        this.model.setTool(toolBtn.dataset.tool);
+        return;
+      }
+
+      const swatch = e.target.closest("[data-palette-color]");
+      if (swatch) {
+        this.model.setColor(swatch.dataset.paletteColor);
+        return;
+      }
+
+      const stripCard = e.target.closest("[data-z-layer]");
+      if (stripCard) {
+        this.model.setAxis("top");
+        this.model.setActiveSlice(Number(stripCard.dataset.zLayer));
+        return;
+      }
+
+      const closeModalBtn = e.target.closest("[data-close-modal]");
+      if (closeModalBtn) {
+        document.getElementById(closeModalBtn.dataset.closeModal)?.close();
+        this.recordingShortcutAction = null;
+        return;
+      }
+
+      const presetBtn = e.target.closest("[data-shortcut-preset]");
+      if (presetBtn) {
+        this.recordingShortcutAction = null;
+        this.model.applyShortcutPreset(presetBtn.dataset.shortcutPreset);
+        return;
+      }
+
+      const remapBtn = e.target.closest("[data-remap-action]");
+      if (remapBtn) {
+        this.recordingShortcutAction = remapBtn.dataset.remapAction;
+        this.view.renderShortcutsTable(this.recordingShortcutAction);
+      }
+    });
+
+    // Inputs diretos
+    d.sliceSlider.addEventListener("input", () => {
+      this.model.setActiveSlice(Number(d.sliceSlider.value));
+    });
+
+    d.brushSize.addEventListener("input", () => {
+      this.model.setBrushSize(Number(d.brushSize.value));
+    });
+
+    d.primaryColor.addEventListener("input", () => {
+      this.model.setColor(d.primaryColor.value);
+    });
+
+    d.ctrlSpacing.addEventListener("input", () => {
+      this.model.setCamera3D({ spacing3D: Number(d.ctrlSpacing.value) });
+    });
+
+    d.ctrlPitch.addEventListener("input", () => {
+      this.model.setCamera3D({ pitch3D: Number(d.ctrlPitch.value) });
+    });
+
+    d.ctrlShading.addEventListener("change", () => {
+      this.model.shading3D = d.ctrlShading.checked;
+      this.model.emit("previewChanged");
+    });
+
+    // Formulário de Novo Projeto
+    document.getElementById("form-new-project").addEventListener("submit", () => {
+      const w = Number(d.newWidth.value);
+      const h = Number(d.newHeight.value);
+      const z = Number(d.newDepth.value);
+      this.model.createBlank(w, h, z);
+      this.resetCamera2D();
+      this.model.resetCamera3D();
+    });
+
+    // Importação de PNG
+    d.fileImport.addEventListener("change", () => {
+      const file = d.fileImport.files[0];
+      if (!file) return;
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const w = Number(d.newWidth.value) || this.model.width;
+        const h = Number(d.newHeight.value) || img.height;
+        this.model.importFromImage(img, w, h);
+        URL.revokeObjectURL(url);
+        d.fileImport.value = "";
+      };
+      img.src = url;
+    });
+  }
+
+  runAction(action) {
+    const m = this.model;
+    const d = this.view.dom;
+
+    switch (action) {
+      case "openNewModal":
+        d.newWidth.value = m.width;
+        d.newHeight.value = m.height;
+        d.newDepth.value = m.depth;
+        d.modalNew.showModal();
+        break;
+      case "openShortcuts":
+        this.recordingShortcutAction = null;
+        this.view.renderShortcutsTable();
+        d.modalShortcuts.showModal();
+        break;
+      case "loadCar":
+        m.loadPresetCar();
+        this.resetCamera2D();
+        break;
+      case "loadCarAndClose":
+        m.loadPresetCar();
+        this.resetCamera2D();
+        d.modalNew.close();
+        break;
+      case "loadHouse":
+        m.loadPresetHouse();
+        this.resetCamera2D();
+        break;
+      case "loadHouseAndClose":
+        m.loadPresetHouse();
+        this.resetCamera2D();
+        d.modalNew.close();
+        break;
+      case "importPng":
+        d.fileImport.click();
+        break;
+      case "importPngAndClose":
+        d.modalNew.close();
+        d.fileImport.click();
+        break;
+      case "exportPng":
+        this.downloadHorizontalStrip();
+        break;
+      case "undo":
+        m.undo();
+        break;
+      case "redo":
+        m.redo();
+        break;
+      case "clearSlice":
+        m.clearCurrentSlice();
+        break;
+      case "clearAll":
+        m.clearAll();
+        break;
+      case "addLayer":
+        m.addLayerZ(false);
+        break;
+      case "duplicateLayer":
+        m.addLayerZ(true);
+        break;
+      case "deleteLayer":
+        m.deleteLayerZ();
+        break;
+      case "moveLayerDown":
+        m.moveLayerZ(-1);
+        break;
+      case "moveLayerUp":
+        m.moveLayerZ(1);
+        break;
+      case "prevSlice":
+        m.setActiveSlice(m.activeSlice - 1);
+        break;
+      case "nextSlice":
+        m.setActiveSlice(m.activeSlice + 1);
+        break;
+      case "toggleStripMode":
+        m.toggleFlag("stripMode");
+        break;
+      case "toggleMirrorX":
+        m.toggleFlag("mirrorX");
+        break;
+      case "toggleMirrorY":
+        m.toggleFlag("mirrorY");
+        break;
+      case "toggleOnion":
+        m.toggleFlag("onionSkin");
+        break;
+      case "toggleGrid":
+        m.toggleFlag("showGrid");
+        break;
+      case "toggleAutoRotate":
+        m.toggleFlag("autoRotate3D");
+        break;
+      case "toggleShading":
+        m.toggleFlag("shading3D");
+        break;
+      case "reset3DCamera":
+        m.resetCamera3D();
+        break;
+      case "reset2DCamera":
+        this.resetCamera2D();
+        break;
+      case "resetLayout":
+        this.resetLayout();
+        break;
+      case "addPaletteColor":
+        m.addPaletteColor();
+        break;
+    }
+  }
+
+  downloadHorizontalStrip() {
+    const canvas = this.model.exportHorizontalStripCanvas();
+    const link = document.createElement("a");
+    link.download = `stack_${this.model.width}x${this.model.height}_${this.model.depth}camadas.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }
+
+  resetCamera2D() {
+    this.model.zoom2D = 18;
+    this.model.pan2DX = 0;
+    this.model.pan2DY = 0;
+    this.view.syncUI(this.isAltPressed);
+    this.view.render2D();
+  }
+
+  /* ==================== EDITOR 2D (DESENHO, ZOOM, PAN) ==================== */
+
+  bindEditor2D() {
+    const canvas = this.view.dom.editorCanvas;
+
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+
+      // Pan com Espaço + Arraste ou Botão do Meio
+      if (this.isSpacePressed || e.button === 1) {
+        this.isDrawing2D = true;
+        this.drawMode2D = "pan";
+        this.panStart = { x: e.clientX, y: e.clientY, px: this.model.pan2DX, py: this.model.pan2DY };
+        document.body.classList.add("is-panning");
+        return;
+      }
+
+      const cell = this.view.screenToCell2D(e.clientX, e.clientY);
+      if (!cell) return;
+
+      if (this.model.stripMode && cell.slice !== this.model.activeSlice) {
+        this.model.setActiveSlice(cell.slice);
+      }
+
+      // Conta-Gotas temporário (segurar Alt) ou ferramenta Conta-Gotas
+      if (this.isAltPressed || this.model.tool === "eyedropper") {
+        const picked = SpriteStackModel.uint32ToHex(this.model.getPixel2D(cell.u, cell.v, cell.slice));
+        if (picked) this.model.setColor(picked);
+        return;
+      }
+
+      // Padrão: com Lápis selecionado, botão direito apaga continuamente
+      const isRightErase = e.button === 2 && this.model.tool === "pencil";
+      const activeTool = isRightErase ? "eraser" : this.model.tool;
+
+      if (e.button === 2 && !isRightErase) return;
+
+      if (activeTool === "bucket") {
+        const col = SpriteStackModel.hexToUint32(this.model.color);
+        if (this.model.floodFill2D(cell.u, cell.v, cell.slice, col)) {
+          this.model.pushHistory();
+        }
+        return;
+      }
+
+      if (activeTool === "line") {
+        this.isDrawing2D = true;
+        this.drawMode2D = "line";
+        this.lineStart = cell;
+        this.view.linePreview = { u0: cell.u, v0: cell.v, u1: cell.u, v1: cell.v, slice: cell.slice };
+        this.view.render2D();
+        return;
+      }
+
+      // Lápis ou Borracha
+      this.isDrawing2D = true;
+      this.drawMode2D = activeTool === "eraser" ? "erase" : "paint";
+      this.lastCell2D = cell;
+      const colorUint = this.drawMode2D === "erase" ? 0 : SpriteStackModel.hexToUint32(this.model.color);
+      this.model.paintBrush2D(cell.u, cell.v, cell.slice, colorUint);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (this.isDrawing2D && this.drawMode2D === "pan") {
+        this.model.pan2DX = this.panStart.px + (e.clientX - this.panStart.x);
+        this.model.pan2DY = this.panStart.py + (e.clientY - this.panStart.y);
+        this.view.render2D();
+        return;
+      }
+
+      const cell = this.view.screenToCell2D(e.clientX, e.clientY);
+      this.view.hoverCell = cell;
+      this.view.updateStatusCoords(cell);
+
+      if (!this.isDrawing2D || !cell) {
+        this.view.render2D();
+        return;
+      }
+
+      if (this.drawMode2D === "line" && this.lineStart && cell.slice === this.lineStart.slice) {
+        this.view.linePreview = {
+          u0: this.lineStart.u,
+          v0: this.lineStart.v,
+          u1: cell.u,
+          v1: cell.v,
+          slice: this.lineStart.slice
+        };
+        this.view.render2D();
+        return;
+      }
+
+      if (this.drawMode2D === "paint" || this.drawMode2D === "erase") {
+        const colorUint = this.drawMode2D === "erase" ? 0 : SpriteStackModel.hexToUint32(this.model.color);
+        if (this.lastCell2D && this.lastCell2D.slice === cell.slice) {
+          this.model.paintLine2D(this.lastCell2D.u, this.lastCell2D.v, cell.u, cell.v, cell.slice, colorUint);
+        } else {
+          this.model.paintBrush2D(cell.u, cell.v, cell.slice, colorUint);
+        }
+        this.lastCell2D = cell;
+      }
+    });
+
+    const finishStroke = () => {
+      if (!this.isDrawing2D) return;
+      if (this.drawMode2D === "line" && this.view.linePreview) {
+        const lp = this.view.linePreview;
+        this.model.paintLine2D(lp.u0, lp.v0, lp.u1, lp.v1, lp.slice, SpriteStackModel.hexToUint32(this.model.color));
+        this.view.linePreview = null;
+        this.model.pushHistory();
+      } else if (this.drawMode2D === "paint" || this.drawMode2D === "erase") {
+        this.model.pushHistory();
+      }
+
+      this.isDrawing2D = false;
+      this.drawMode2D = null;
+      this.lastCell2D = null;
+      this.lineStart = null;
+      document.body.classList.remove("is-panning");
+      this.view.render2D();
+    };
+
+    canvas.addEventListener("pointerup", finishStroke);
+    canvas.addEventListener("pointercancel", finishStroke);
+    canvas.addEventListener("pointerleave", () => {
+      this.view.hoverCell = null;
+      this.view.updateStatusCoords(null);
+      this.view.render2D();
+    });
+
+    // Zoom pelo Scroll focado no cursor
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left - rect.width / 2;
+      const mouseY = e.clientY - rect.top - rect.height / 2;
+
+      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      const prevZoom = this.model.zoom2D;
+      const nextZoom = Math.max(3, Math.min(64, prevZoom * factor));
+      const ratio = nextZoom / prevZoom;
+
+      this.model.pan2DX = mouseX - (mouseX - this.model.pan2DX) * ratio;
+      this.model.pan2DY = mouseY - (mouseY - this.model.pan2DY) * ratio;
+      this.model.zoom2D = nextZoom;
+
+      this.view.syncUI(this.isAltPressed);
+      this.view.render2D();
+    }, { passive: false });
+  }
+
+  /* ==================== VISUALIZADOR 3D (ESPAÇO = MOVER / SEM ESPAÇO = GIRAR) ==================== */
+
+  bindPreview3D() {
+    const canvas = this.view.dom.previewCanvas;
+
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      this.isInteracting3D = true;
+      this.isMiddlePan3D = e.button === 1;
+      this.lastPointer3D = { x: e.clientX, y: e.clientY };
+
+      if (this.isSpacePressed || this.isMiddlePan3D) {
+        document.body.classList.add("is-panning");
+      } else if (this.model.autoRotate3D) {
+        this.model.toggleFlag("autoRotate3D");
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!this.isInteracting3D || !this.lastPointer3D) return;
+      const dx = e.clientX - this.lastPointer3D.x;
+      const dy = e.clientY - this.lastPointer3D.y;
+      this.lastPointer3D = { x: e.clientX, y: e.clientY };
+
+      // Segurar Espaço (ou botão do meio) move o visualizador; soltar Espaço volta a girar 360°
+      if (this.isSpacePressed || this.isMiddlePan3D) {
+        this.model.setCamera3D({
+          pan3DX: this.model.pan3DX + dx,
+          pan3DY: this.model.pan3DY + dy
+        });
+      } else {
+        const nextPitch = Math.max(0.25, Math.min(1, this.model.pitch3D + dy * 0.004));
+        this.model.setCamera3D({
+          angle3D: this.model.angle3D + dx * 0.015,
+          pitch3D: nextPitch
+        });
+      }
+    });
+
+    const end3D = () => {
+      this.isInteracting3D = false;
+      this.isMiddlePan3D = false;
+      this.lastPointer3D = null;
+      document.body.classList.remove("is-panning");
+    };
+
+    canvas.addEventListener("pointerup", end3D);
+    canvas.addEventListener("pointercancel", end3D);
+
+    // Zoom pelo Scroll no visualizador 3D
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const nextZoom = Math.max(2, Math.min(28, this.model.zoom3D * factor));
+      this.model.setCamera3D({ zoom3D: nextZoom });
+    }, { passive: false });
+  }
+
+  /* ==================== REDIMENSIONAMENTO DOS PAINÉIS ==================== */
+
+  bindResizers() {
+    const root = document.documentElement;
+    const defaults = {
+      left: { prop: "--left-w", value: "58px" },
+      right: { prop: "--right-w", value: "330px" },
+      bottom: { prop: "--bottom-h", value: "136px" },
+      inspector: { prop: "--preview-h", value: "62%" }
+    };
+
+    document.querySelectorAll("hr.resizer").forEach((resizer) => {
+      const type = resizer.dataset.resize;
+
+      resizer.addEventListener("dblclick", () => {
+        const def = defaults[type];
+        if (def) root.style.setProperty(def.prop, def.value);
+      });
+
+      resizer.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        resizer.setPointerCapture(e.pointerId);
+        resizer.classList.add("dragging");
+
+        const wsRect = this.view.dom.workspace.getBoundingClientRect();
+        const inspRect = this.view.dom.inspector.getBoundingClientRect();
+
+        const onMove = (ev) => {
+          if (type === "left") {
+            const w = Math.max(46, Math.min(180, ev.clientX - wsRect.left));
+            root.style.setProperty("--left-w", `${w}px`);
+          } else if (type === "right") {
+            const w = Math.max(220, Math.min(wsRect.width - 320, wsRect.right - ev.clientX));
+            root.style.setProperty("--right-w", `${w}px`);
+          } else if (type === "bottom") {
+            const h = Math.max(88, Math.min(wsRect.height - 200, wsRect.bottom - ev.clientY));
+            root.style.setProperty("--bottom-h", `${h}px`);
+          } else if (type === "inspector") {
+            const pct = Math.max(25, Math.min(82, ((ev.clientY - inspRect.top) / inspRect.height) * 100));
+            root.style.setProperty("--preview-h", `${pct.toFixed(1)}%`);
+          }
+        };
+
+        const onUp = () => {
+          resizer.classList.remove("dragging");
+          resizer.removeEventListener("pointermove", onMove);
+          resizer.removeEventListener("pointerup", onUp);
+          resizer.removeEventListener("pointercancel", onUp);
+        };
+
+        resizer.addEventListener("pointermove", onMove);
+        resizer.addEventListener("pointerup", onUp);
+        resizer.addEventListener("pointercancel", onUp);
+      });
+    });
+  }
+
+  resetLayout() {
+    const root = document.documentElement;
+    root.style.setProperty("--left-w", "58px");
+    root.style.setProperty("--right-w", "330px");
+    root.style.setProperty("--bottom-h", "136px");
+    root.style.setProperty("--preview-h", "62%");
+  }
+
+  /* ==================== TECLADO & ATALHOS CUSTOMIZÁVEIS ==================== */
+
+  formatKeyCombo(e) {
+    const key = e.key.toLowerCase();
+    if (["control", "shift", "alt", "meta"].includes(key)) return null;
+    const parts = [];
+    if (e.ctrlKey || e.metaKey) parts.push("ctrl");
+    if (e.shiftKey && key.length > 1) parts.push("shift");
+    else if (e.shiftKey && (e.ctrlKey || e.metaKey)) parts.push("shift");
+    if (e.altKey) parts.push("alt");
+    parts.push(key);
+    return parts.join("+");
+  }
+
+  bindKeyboard() {
+    window.addEventListener("keydown", (e) => {
+      // Modo de gravação de novo atalho
+      if (this.recordingShortcutAction) {
+        e.preventDefault();
+        if (e.key === "Escape") {
+          this.recordingShortcutAction = null;
+          this.view.renderShortcutsTable();
+          return;
+        }
+        const combo = this.formatKeyCombo(e);
+        if (combo) {
+          const targetAction = this.recordingShortcutAction;
+          this.recordingShortcutAction = null;
+          this.model.setShortcut(targetAction, combo);
+        }
+        return;
+      }
+
+      const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+      if (isTyping) return;
+
+      // Segurar Espaço: modo mover (Pan) no visualizador 3D e no editor 2D
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!this.isSpacePressed) {
+          this.isSpacePressed = true;
+          document.body.classList.add("space-panning");
+        }
+        return;
+      }
+
+      // Segurar Alt: Conta-Gotas temporário
+      if (e.key === "Alt") {
+        e.preventDefault();
+        if (!this.isAltPressed) {
+          this.isAltPressed = true;
+          document.body.classList.add("alt-eyedropper");
+          this.view.syncUI(true);
+        }
+        return;
+      }
+
+      const combo = this.formatKeyCombo(e);
+      if (!combo) return;
+
+      // Atalhos globais de arquivo
+      if (combo === "ctrl+n") {
+        e.preventDefault();
+        this.runAction("openNewModal");
+        return;
+      }
+      if (combo === "ctrl+s") {
+        e.preventDefault();
+        this.runAction("exportPng");
+        return;
+      }
+
+      // Verifica atalhos customizáveis do usuário
+      const matched = Object.entries(this.model.shortcuts).find(([, bind]) => bind === combo);
+      if (!matched) return;
+
+      e.preventDefault();
+      this.executeShortcutAction(matched[0]);
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") {
+        this.isSpacePressed = false;
+        document.body.classList.remove("space-panning");
+        if (!this.isMiddlePan3D) document.body.classList.remove("is-panning");
+      }
+      if (e.key === "Alt") {
+        this.isAltPressed = false;
+        document.body.classList.remove("alt-eyedropper");
+        this.view.syncUI(false);
+      }
+    });
+
+    window.addEventListener("blur", () => {
+      this.isSpacePressed = false;
+      this.isAltPressed = false;
+      document.body.classList.remove("space-panning", "is-panning", "alt-eyedropper");
+      this.view.syncUI(false);
+    });
+  }
+
+  executeShortcutAction(action) {
+    const map = {
+      pencil: () => this.model.setTool("pencil"),
+      eraser: () => this.model.setTool("eraser"),
+      bucket: () => this.model.setTool("bucket"),
+      line: () => this.model.setTool("line"),
+      eyedropper: () => this.model.setTool("eyedropper"),
+      undo: () => this.model.undo(),
+      redo: () => this.model.redo(),
+      stripMode: () => this.model.toggleFlag("stripMode"),
+      toggleGrid: () => this.model.toggleFlag("showGrid"),
+      onionSkin: () => this.model.toggleFlag("onionSkin"),
+      mirrorX: () => this.model.toggleFlag("mirrorX"),
+      prevSlice: () => this.model.setActiveSlice(this.model.activeSlice - 1),
+      nextSlice: () => this.model.setActiveSlice(this.model.activeSlice + 1),
+      axisTop: () => this.model.setAxis("top"),
+      axisFront: () => this.model.setAxis("front"),
+      axisBack: () => this.model.setAxis("back"),
+      axisLeft: () => this.model.setAxis("left"),
+      axisRight: () => this.model.setAxis("right"),
+      autoRotate: () => this.model.toggleFlag("autoRotate3D")
+    };
+    map[action]?.();
+  }
+
+  /* ==================== LOOP DE AUTO-ROTAÇÃO 3D ==================== */
+
+  startAnimationLoop() {
+    const tick = () => {
+      if (this.model.autoRotate3D && !this.isInteracting3D) {
+        this.model.angle3D += 0.015;
+        this.view.render3D();
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const model = new SpriteStackModel();
+  const view = new SpriteStackView(model);
+  window.stackStudio = new SpriteStackController(model, view);
+});

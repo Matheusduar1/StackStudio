@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StackStudio Pro — Editor de Sprite Stacking 3D</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/model.js"></script>
+  <script defer src="js/view.js"></script>
+  <script defer src="js/controller.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="menubar" aria-label="Menu principal">
+      <strong class="brand">StackStudio <span>PRO</span></strong>
+      <menu class="menu-root" role="menubar">
+        <li role="none" class="menu-item">
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="file">Arquivo</button>
+          <menu role="menu" class="dropdown">
+            <li role="none"><button type="button" role="menuitem" data-action="openNewModal">Novo Projeto... <kbd>Ctrl+N</kbd></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="loadCar">Exemplo: Carro 3D</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="loadHouse">Exemplo: Casa &amp; Árvore</button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="importPng">Importar Tira PNG...</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="exportPng">Exportar Tira PNG <kbd>Ctrl+S</kbd></button></li>
+          </menu>
+        </li>
+        <li role="none" class="menu-item">
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="edit">Editar</button>
+          <menu role="menu" class="dropdown">
+            <li role="none"><button type="button" role="menuitem" data-action="undo">Desfazer <kbd data-key-hint="undo"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="redo">Refazer <kbd data-key-hint="redo"></kbd></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="clearSlice">Limpar Fatia Atual</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="clearAll">Limpar Volume Inteiro</button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openShortcuts">Personalizar Atalhos...</button></li>
+          </menu>
+        </li>
+        <li role="none" class="menu-item">
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="layers">Camadas</button>
+          <menu role="menu" class="dropdown">
+            <li role="none"><button type="button" role="menuitem" data-action="addLayer">Nova Camada (Topo)</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="duplicateLayer">Duplicar Camada Atual</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="deleteLayer">Excluir Camada Atual</button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="moveLayerDown">Mover p/ Base (←)</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="moveLayerUp">Mover p/ Topo (→)</button></li>
+          </menu>
+        </li>
+        <li role="none" class="menu-item">
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="view">Vista / Eixo</button>
+          <menu role="menu" class="dropdown">
+            <li role="none"><button type="button" role="menuitem" data-axis="top">Topo / Base (Z) <kbd data-key-hint="axisTop"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-axis="front">Frente (Y) <kbd data-key-hint="axisFront"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-axis="back">Trás (-Y) <kbd data-key-hint="axisBack"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-axis="left">Lado Esquerdo (X) <kbd data-key-hint="axisLeft"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-axis="right">Lado Direito (-X) <kbd data-key-hint="axisRight"></kbd></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleStripMode">Modo Tira Lado a Lado <kbd data-key-hint="stripMode"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleGrid">Grade de Pixels <kbd data-key-hint="toggleGrid"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleOnion">Onion Skin <kbd data-key-hint="onionSkin"></kbd></button></li>
+          </menu>
+        </li>
+        <li role="none" class="menu-item">
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="preview3d">3D</button>
+          <menu role="menu" class="dropdown">
+            <li role="none"><button type="button" role="menuitem" data-action="toggleAutoRotate">Auto-Girar 360° <kbd data-key-hint="autoRotate"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleShading">Sombreamento por Altura</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="reset3DCamera">Centralizar Câmera 3D</button></li>
+          </menu>
+        </li>
+        <li role="none" class="menu-item">
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="window">Janela</button>
+          <menu role="menu" class="dropdown">
+            <li role="none"><button type="button" role="menuitem" data-action="reset2DCamera">Centralizar Editor 2D</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="resetLayout">Restaurar Painéis Padrão</button></li>
+          </menu>
+        </li>
+      </menu>
+      <button type="button" class="btn-accent btn-sm" data-action="exportPng">Exportar PNG</button>
+    </nav>
+
+    <section class="options-bar" aria-label="Opções rápidas da ferramenta">
+      <fieldset class="opt-group" aria-label="Eixo de edição">
+        <legend class="sr-only">Eixo de edição</legend>
+        <button type="button" class="chip" data-axis="top" title="Topo / Base (Z)">Topo/Base</button>
+        <button type="button" class="chip" data-axis="front" title="Frente (Y)">Frente</button>
+        <button type="button" class="chip" data-axis="back" title="Trás (-Y)">Trás</button>
+        <button type="button" class="chip" data-axis="left" title="Lado Esquerdo (X)">Lado Esq</button>
+        <button type="button" class="chip" data-axis="right" title="Lado Direito (-X)">Lado Dir</button>
+      </fieldset>
+
+      <fieldset class="opt-group" aria-label="Controle de fatia">
+        <legend class="sr-only">Fatia atual</legend>
+        <button type="button" class="btn-icon" data-action="prevSlice" title="Fatia anterior">◀</button>
+        <label class="inline-field">
+          <span>Fatia</span>
+          <input type="range" id="slice-slider" min="0" max="11" value="0">
+          <output id="slice-output">1 / 12</output>
+        </label>
+        <button type="button" class="btn-icon" data-action="nextSlice" title="Próxima fatia">▶</button>
+      </fieldset>
+
+      <fieldset class="opt-group" aria-label="Opções de pincel e visualização">
+        <legend class="sr-only">Pincel e visualização</legend>
+        <label class="inline-field">
+          <span>Pincel</span>
+          <input type="number" id="brush-size" min="1" max="4" value="1">
+        </label>
+        <button type="button" class="chip" id="btn-strip-mode" data-action="toggleStripMode">Tira Lado a Lado</button>
+        <button type="button" class="chip" id="btn-mirror-x" data-action="toggleMirrorX">Espelho X</button>
+        <button type="button" class="chip" id="btn-mirror-y" data-action="toggleMirrorY">Espelho Y</button>
+        <button type="button" class="chip" id="btn-onion" data-action="toggleOnion">Onion Skin</button>
+        <button type="button" class="chip" id="btn-grid" data-action="toggleGrid">Grade</button>
+      </fieldset>
+
+      <fieldset class="opt-group opt-right" aria-label="Atalhos e projeto">
+        <legend class="sr-only">Atalhos e projeto</legend>
+        <button type="button" class="chip" data-action="openNewModal">Novo (L×A×Z)</button>
+        <button type="button" class="chip" data-action="openShortcuts">⌨ Atalhos</button>
+      </fieldset>
+    </section>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <aside class="toolbar-panel" aria-label="Ferramentas de desenho">
+      <menu class="tool-list">
+        <li><button type="button" class="tool-btn" data-tool="pencil" title="Lápis (Botão direito apaga)">✎</button></li>
+        <li><button type="button" class="tool-btn" data-tool="eraser" title="Borracha">⌫</button></li>
+        <li><button type="button" class="tool-btn" data-tool="bucket" title="Balde de Tinta">▤</button></li>
+        <li><button type="button" class="tool-btn" data-tool="line" title="Linha">╱</button></li>
+        <li><button type="button" class="tool-btn" data-tool="eyedropper" title="Conta-Gotas (ou segure Alt)">◎</button></li>
+      </menu>
+
+      <hr class="tool-divider">
+
+      <fieldset class="color-picker-group" aria-label="Cor ativa">
+        <legend class="sr-only">Cor ativa</legend>
+        <label class="color-swatch-input" title="Cor principal">
+          <input type="color" id="primary-color" value="#e63946">
+          <span class="sr-only">Cor principal</span>
+        </label>
+        <output id="hex-output" class="hex-label">#e63946</output>
+      </fieldset>
+    </aside>
+
+    <hr class="resizer resizer-v" role="separator" aria-orientation="vertical" tabindex="0" data-resize="left" aria-label="Redimensionar barra de ferramentas">
+
+    <section class="editor-stage" aria-label="Editor de pixel art">
+      <header class="panel-header">
+        <h1 class="panel-title" id="editor-title">Editor 2D — Topo / Base (Z)</h1>
+        <output id="zoom-output" class="badge">100%</output>
+      </header>
+      <figure class="canvas-viewport" id="editor-viewport">
+        <canvas id="editor-canvas"></canvas>
+        <figcaption class="viewport-hint">Scroll: Zoom • Espaço + Arrastar: Mover • Alt: Conta-Gotas • Botão Dir. (Lápis): Apagar</figcaption>
+      </figure>
+    </section>
+
+    <hr class="resizer resizer-v" role="separator" aria-orientation="vertical" tabindex="0" data-resize="right" aria-label="Redimensionar painel direito">
+
+    <aside class="inspector-panel" id="inspector-panel" aria-label="Visualizador 3D e paleta">
+      <section class="preview-section" aria-label="Visualizador 3D Sprite Stacking">
+        <header class="panel-header">
+          <h2 class="panel-title">Visualizador 360°</h2>
+          <menu class="inline-actions">
+            <li><button type="button" class="btn-xs" id="btn-autorotate" data-action="toggleAutoRotate">↻ Girar</button></li>
+            <li><button type="button" class="btn-xs" data-action="reset3DCamera" title="Centralizar câmera 3D">⌖</button></li>
+          </menu>
+        </header>
+
+        <figure class="preview-viewport" id="preview-viewport">
+          <canvas id="preview-canvas"></canvas>
+          <figcaption class="viewport-hint">Arraste: Girar 360° • Espaço + Arraste: Mover • Scroll: Zoom</figcaption>
+        </figure>
+
+        <form class="preview-controls" onsubmit="return false">
+          <label class="slider-row">
+            <span>Espessura</span>
+            <input type="range" id="ctrl-spacing" min="0.5" max="4" step="0.1" value="1.6">
+            <output id="out-spacing">1.6</output>
+          </label>
+          <label class="slider-row">
+            <span>Inclinação</span>
+            <input type="range" id="ctrl-pitch" min="0.25" max="1" step="0.02" value="0.56">
+            <output id="out-pitch">56%</output>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="ctrl-shading" checked>
+            <span>Sombreamento 3D por altura</span>
+          </label>
+        </form>
+      </section>
+
+      <hr class="resizer resizer-h" role="separator" aria-orientation="horizontal" tabindex="0" data-resize="inspector" aria-label="Redimensionar visualizador e paleta">
+
+      <section class="palette-section" aria-label="Paleta de cores">
+        <header class="panel-header">
+          <h2 class="panel-title">Paleta</h2>
+          <button type="button" class="btn-xs" data-action="addPaletteColor">+ Salvar cor</button>
+        </header>
+        <menu class="palette-grid" id="palette-grid"></menu>
+      </section>
+    </aside>
+
+    <hr class="resizer resizer-h" role="separator" aria-orientation="horizontal" tabindex="0" data-resize="bottom" aria-label="Redimensionar tira de camadas">
+
+    <section class="strip-panel" aria-label="Tira de camadas da Base até o Topo">
+      <header class="panel-header">
+        <h2 class="panel-title">Tira Única: Base (Esquerda) → Topo (Direita)</h2>
+        <menu class="inline-actions">
+          <li><button type="button" class="btn-xs" data-action="addLayer">+ Camada</button></li>
+          <li><button type="button" class="btn-xs" data-action="duplicateLayer">Duplicar</button></li>
+          <li><button type="button" class="btn-xs" data-action="moveLayerDown" title="Mover para Base">←</button></li>
+          <li><button type="button" class="btn-xs" data-action="moveLayerUp" title="Mover para Topo">→</button></li>
+          <li><button type="button" class="btn-xs btn-danger" data-action="deleteLayer">Excluir</button></li>
+        </menu>
+      </header>
+      <ol class="layer-strip" id="layer-strip"></ol>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <output id="status-coords">X: — Y: — Z: —</output>
+    <output id="status-dims">16 × 24 × 12</output>
+    <output id="status-tool">Ferramenta: Lápis</output>
+    <small id="status-hint">Segure Espaço + arraste no 3D para mover • Sem Espaço gira 360°</small>
+    <a
+      class="github-link"
+      href="https://github.com/Matheusduar1"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Abrir perfil do GitHub de Matheus Duarte"
+      title="Feito por Matheus Duarte — GitHub"
+    >
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor">
+        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+      </svg>
+      <span>Matheus Duarte</span>
+    </a>
+  </footer>
+
+  <dialog id="modal-new" class="modal">
+    <form method="dialog" id="form-new-project">
+      <header class="modal-header">
+        <h2>Novo Projeto de Sprite Stacking</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-new" aria-label="Fechar">✕</button>
+      </header>
+
+      <fieldset class="modal-grid">
+        <legend>Dimensões do Volume (em pixels)</legend>
+        <label>
+          <span>Largura (X)</span>
+          <input type="number" id="new-width" min="4" max="64" value="16" required>
+        </label>
+        <label>
+          <span>Altura (Y)</span>
+          <input type="number" id="new-height" min="4" max="64" value="16" required>
+        </label>
+        <label>
+          <span>Camadas Base→Topo (Z)</span>
+          <input type="number" id="new-depth" min="1" max="64" value="12" required>
+        </label>
+      </fieldset>
+
+      <fieldset class="modal-presets">
+        <legend>Ou comece a partir de um modelo pronto</legend>
+        <button type="button" class="btn-secondary" data-action="loadCarAndClose">🚗 Carro 3D (16×24×12)</button>
+        <button type="button" class="btn-secondary" data-action="loadHouseAndClose">🏠 Casa &amp; Árvore (16×16×14)</button>
+        <button type="button" class="btn-secondary" data-action="importPngAndClose">📂 Importar Tira PNG</button>
+      </fieldset>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn-ghost" data-close-modal="modal-new">Continuar Atual</button>
+        <button type="submit" class="btn-accent">Criar em Branco</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="modal-shortcuts" class="modal modal-lg">
+    <form method="dialog">
+      <header class="modal-header">
+        <h2>Personalizar Atalhos</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-shortcuts" aria-label="Fechar">✕</button>
+      </header>
+
+      <fieldset class="shortcut-presets-bar">
+        <legend>Presets rápidos</legend>
+        <button type="button" class="btn-secondary" data-shortcut-preset="padrao">Padrão (V Lápis / C Borracha)</button>
+        <button type="button" class="btn-secondary" data-shortcut-preset="aseprite">Estilo Aseprite</button>
+        <button type="button" class="btn-secondary" data-shortcut-preset="photoshop">Estilo Photoshop</button>
+      </fieldset>
+
+      <p class="modal-note">
+        Clique em qualquer tecla abaixo e pressione o novo atalho desejado. Fixos: <kbd>Alt</kbd> (segurar) = Conta-Gotas temporário • <kbd>Botão Direito</kbd> no Lápis = Apagar • <kbd>Espaço</kbd> + Arrastar no 3D = Mover visualizador.
+      </p>
+
+      <table class="shortcuts-table">
+        <thead>
+          <tr>
+            <th>Ação</th>
+            <th>Atalho</th>
+          </tr>
+        </thead>
+        <tbody id="shortcuts-tbody"></tbody>
+      </table>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn-accent" data-close-modal="modal-shortcuts">Concluir</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <input type="file" id="file-import" accept="image/png" hidden>
+</body>
+</html>

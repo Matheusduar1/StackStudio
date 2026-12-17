@@ -22,7 +22,7 @@
             <li role="none"><button type="button" role="menuitem" data-action="loadCar">Exemplo: Carro 3D</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="loadHouse">Exemplo: Casa &amp; Árvore</button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="importPng">Importar Tira PNG...</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="importPng">Importar Spritesheet PNG...</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="exportPng">Exportar Tira PNG <kbd>Ctrl+S</kbd></button></li>
           </menu>
         </li>
@@ -35,7 +35,7 @@
             <li role="none"><button type="button" role="menuitem" data-action="clearSlice">Limpar Fatia Atual</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="clearAll">Limpar Volume Inteiro</button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="openResizeModal">Redimensionar Projeto... <kbd>Ctrl+R</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openResizeModal">Redimensionar / Refatiar... <kbd>Ctrl+R</kbd></button></li>
             <li role="none"><button type="button" role="menuitem" data-action="openShortcuts">Personalizar Atalhos...</button></li>
           </menu>
         </li>
@@ -120,7 +120,7 @@
       <fieldset class="opt-group opt-right" aria-label="Atalhos e projeto">
         <legend class="sr-only">Atalhos e projeto</legend>
         <button type="button" class="chip" data-action="openNewModal">Novo (L×A×Z)</button>
-        <button type="button" class="chip" data-action="openResizeModal" title="Redimensionar projeto atual sem perder a arte">⤢ Redimensionar</button>
+        <button type="button" class="chip" data-action="openResizeModal" title="Redimensionar ou refatiar PNG atual (Ctrl+R)">⤢ Redimensionar</button>
         <button type="button" class="chip" data-action="openShortcuts">⌨ Atalhos</button>
       </fieldset>
     </section>
@@ -226,7 +226,7 @@
 
   <footer class="statusbar">
     <output id="status-coords">X: — Y: — Z: —</output>
-    <button type="button" id="status-dims" class="status-dims-btn" data-action="openResizeModal" title="Clique para redimensionar o projeto atual">16 × 24 × 12</button>
+    <button type="button" id="status-dims" class="status-dims-btn" data-action="openResizeModal" title="Clique para redimensionar ou refatiar o projeto atual">16 × 24 × 12</button>
     <output id="status-tool">Ferramenta: Lápis</output>
     <small id="status-hint">Segure Espaço + arraste no 3D para mover • Sem Espaço gira 360°</small>
     <a
@@ -255,15 +255,15 @@
         <legend>Dimensões do Volume (em pixels)</legend>
         <label>
           <span>Largura (X)</span>
-          <input type="number" id="new-width" min="4" max="64" value="16" required>
+          <input type="number" id="new-width" min="4" max="128" value="16" required>
         </label>
         <label>
           <span>Altura (Y)</span>
-          <input type="number" id="new-height" min="4" max="64" value="16" required>
+          <input type="number" id="new-height" min="4" max="128" value="16" required>
         </label>
         <label>
           <span>Camadas Base→Topo (Z)</span>
-          <input type="number" id="new-depth" min="1" max="64" value="12" required>
+          <input type="number" id="new-depth" min="1" max="128" value="12" required>
         </label>
       </fieldset>
 
@@ -271,7 +271,7 @@
         <legend>Ou comece a partir de um modelo pronto</legend>
         <button type="button" class="btn-secondary" data-action="loadCarAndClose">🚗 Carro 3D (16×24×12)</button>
         <button type="button" class="btn-secondary" data-action="loadHouseAndClose">🏠 Casa &amp; Árvore (16×16×14)</button>
-        <button type="button" class="btn-secondary" data-action="importPngAndClose">📂 Importar Tira PNG</button>
+        <button type="button" class="btn-secondary" data-action="importPngAndClose">📂 Importar Spritesheet PNG</button>
       </fieldset>
 
       <footer class="modal-footer">
@@ -281,35 +281,49 @@
     </form>
   </dialog>
 
-  <dialog id="modal-resize" class="modal">
+  <dialog id="modal-resize" class="modal modal-live-left">
     <form method="dialog" id="form-resize-project">
       <header class="modal-header">
-        <h2>Redimensionar Projeto Atual</h2>
+        <h2>Redimensionar / Refatiar Projeto</h2>
         <button type="button" class="btn-icon" data-close-modal="modal-resize" aria-label="Fechar">✕</button>
       </header>
 
       <p class="modal-note">
-        Dimensão atual: <strong id="resize-current-dims">16 × 24 × 12</strong> (alteração reversível com <kbd>Ctrl+Z</kbd>).
+        Prévia ao vivo no <strong>Visualizador 360°</strong> ao lado • Dimensão inicial: <strong id="resize-current-dims">16 × 24 × 12</strong>
       </p>
 
+      <fieldset class="resize-options">
+        <legend>Modo de Redimensionamento</legend>
+        <label class="field-stack">
+          <span>Como aplicar as novas dimensões</span>
+          <select id="resize-mode">
+            <option value="reslice">Refatiar Spritesheet PNG (Cima → Baixo, Esq → Dir)</option>
+            <option value="canvas">Manter pixels (Expandir / Recortar volume 3D)</option>
+            <option value="scale">Escalar pixel art (Esticar / Reduzir sem borrar)</option>
+          </select>
+        </label>
+        <output id="resize-sheet-info" class="sheet-info-badge"></output>
+      </fieldset>
+
       <fieldset class="modal-grid">
-        <legend>Novas Dimensões (em pixels)</legend>
+        <legend>Dimensões de cada fatia (em pixels)</legend>
         <label>
           <span>Largura (X)</span>
-          <input type="number" id="resize-width" min="4" max="64" value="16" required>
+          <input type="number" id="resize-width" min="4" max="128" value="16" required>
         </label>
         <label>
           <span>Altura (Y)</span>
-          <input type="number" id="resize-height" min="4" max="64" value="16" required>
+          <input type="number" id="resize-height" min="4" max="128" value="16" required>
         </label>
         <label>
-          <span>Camadas Base→Topo (Z)</span>
-          <input type="number" id="resize-depth" min="1" max="64" value="12" required>
+          <span>Camadas (Z)</span>
+          <input type="number" id="resize-depth" min="1" max="128" value="12" required>
         </label>
       </fieldset>
 
       <fieldset class="modal-presets">
-        <legend>Tamanhos rápidos (L × A)</legend>
+        <legend>Tamanhos rápidos de fatia (L × A)</legend>
+        <button type="button" class="btn-xs" data-resize-preset="8">8×8</button>
         <button type="button" class="btn-xs" data-resize-preset="16">16×16</button>
         <button type="button" class="btn-xs" data-resize-preset="24">24×24</button>
         <button type="button" class="btn-xs" data-resize-preset="32">32×32</button>
@@ -317,38 +331,35 @@
         <button type="button" class="btn-xs" data-resize-preset="64">64×64</button>
       </fieldset>
 
-      <fieldset class="resize-options">
-        <legend>Comportamento da Arte</legend>
+      <fieldset class="resize-options" id="resize-reslice-group">
+        <legend>Leitura do Spritesheet (Cima → Baixo, Esq → Dir)</legend>
+        <label class="checkbox-row">
+          <input type="checkbox" id="resize-reverse-z">
+          <span>Inverter ordem das camadas (Topo → Base)</span>
+        </label>
+      </fieldset>
+
+      <fieldset class="anchor-grid" id="resize-anchor-group" hidden>
+        <legend>Âncora (ao expandir ou recortar)</legend>
         <label class="field-stack">
-          <span>Modo</span>
-          <select id="resize-mode">
-            <option value="canvas">Manter pixels (Expandir / Recortar tela)</option>
-            <option value="scale">Escalar pixel art (Esticar / Reduzir sem borrar)</option>
+          <span>Plano X / Y</span>
+          <select id="resize-anchor-xy">
+            <option value="center">Centro</option>
+            <option value="top-left">Canto Superior Esquerdo</option>
           </select>
         </label>
-
-        <fieldset class="anchor-grid" id="resize-anchor-group">
-          <legend>Âncora (ao expandir ou recortar)</legend>
-          <label class="field-stack">
-            <span>Plano X / Y</span>
-            <select id="resize-anchor-xy">
-              <option value="center">Centro</option>
-              <option value="top-left">Canto Superior Esquerdo</option>
-            </select>
-          </label>
-          <label class="field-stack">
-            <span>Camadas (Z)</span>
-            <select id="resize-anchor-z">
-              <option value="base">Base (Z = 1 fixo)</option>
-              <option value="center">Centro</option>
-            </select>
-          </label>
-        </fieldset>
+        <label class="field-stack">
+          <span>Camadas (Z)</span>
+          <select id="resize-anchor-z">
+            <option value="base">Base (Z = 1 fixo)</option>
+            <option value="center">Centro</option>
+          </select>
+        </label>
       </fieldset>
 
       <footer class="modal-footer">
         <button type="button" class="btn-ghost" data-close-modal="modal-resize">Cancelar</button>
-        <button type="submit" class="btn-accent">Aplicar Redimensionamento</button>
+        <button type="submit" class="btn-accent">Aplicar</button>
       </footer>
     </form>
   </dialog>
@@ -387,6 +398,6 @@
     </form>
   </dialog>
 
-  <input type="file" id="file-import" accept="image/png" hidden>
+  <input type="file" id="file-import" accept="image/png,image/webp,image/gif" hidden>
 </body>
 </html>

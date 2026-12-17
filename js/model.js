@@ -1,0 +1,741 @@
+class SpriteStackModel {
+  static STORAGE_SHORTCUTS_KEY = "stackstudio_shortcuts_v2";
+
+  static SHORTCUT_PRESETS = {
+    padrao: {
+      pencil: "v",
+      eraser: "c",
+      bucket: "g",
+      line: "l",
+      eyedropper: "i",
+      undo: "ctrl+z",
+      redo: "ctrl+y",
+      stripMode: "t",
+      toggleGrid: "h",
+      onionSkin: "o",
+      mirrorX: "m",
+      prevSlice: "[",
+      nextSlice: "]",
+      axisTop: "1",
+      axisFront: "2",
+      axisBack: "3",
+      axisLeft: "4",
+      axisRight: "5",
+      autoRotate: "r"
+    },
+    aseprite: {
+      pencil: "b",
+      eraser: "e",
+      bucket: "g",
+      line: "l",
+      eyedropper: "i",
+      undo: "ctrl+z",
+      redo: "ctrl+y",
+      stripMode: "t",
+      toggleGrid: "h",
+      onionSkin: "o",
+      mirrorX: "m",
+      prevSlice: "[",
+      nextSlice: "]",
+      axisTop: "1",
+      axisFront: "2",
+      axisBack: "3",
+      axisLeft: "4",
+      axisRight: "5",
+      autoRotate: "r"
+    },
+    photoshop: {
+      pencil: "b",
+      eraser: "e",
+      bucket: "g",
+      line: "u",
+      eyedropper: "i",
+      undo: "ctrl+z",
+      redo: "ctrl+shift+z",
+      stripMode: "t",
+      toggleGrid: "h",
+      onionSkin: "o",
+      mirrorX: "m",
+      prevSlice: "[",
+      nextSlice: "]",
+      axisTop: "1",
+      axisFront: "2",
+      axisBack: "3",
+      axisLeft: "4",
+      axisRight: "5",
+      autoRotate: "r"
+    }
+  };
+
+  static SHORTCUT_LABELS = {
+    pencil: "Lápis",
+    eraser: "Borracha",
+    bucket: "Balde de Tinta",
+    line: "Ferramenta Linha",
+    eyedropper: "Conta-Gotas",
+    undo: "Desfazer",
+    redo: "Refazer",
+    stripMode: "Modo Tira Lado a Lado",
+    toggleGrid: "Alternar Grade",
+    onionSkin: "Alternar Onion Skin",
+    mirrorX: "Espelho Horizontal",
+    prevSlice: "Fatia Anterior",
+    nextSlice: "Próxima Fatia",
+    axisTop: "Vista Topo / Base (Z)",
+    axisFront: "Vista Frente (Y)",
+    axisBack: "Vista Trás (-Y)",
+    axisLeft: "Vista Lado Esquerdo (X)",
+    axisRight: "Vista Lado Direito (-X)",
+    autoRotate: "Auto-Girar 360°"
+  };
+
+  static AXIS_NAMES = {
+    top: "Topo / Base (Z)",
+    front: "Frente (Y)",
+    back: "Trás (-Y)",
+    left: "Lado Esquerdo (X)",
+    right: "Lado Direito (-X)"
+  };
+
+  static DEFAULT_PALETTE = [
+    "#181a20", "#3a4052", "#707a94", "#c7cedb", "#ffffff",
+    "#e63946", "#ff6b6b", "#f77f00", "#fcbf49", "#ffe66d",
+    "#2a9d8f", "#52b788", "#264653", "#4f8cff", "#8ecae6",
+    "#7209b7", "#b5179e", "#6f4e37", "#a47148", "#d4a373"
+  ];
+
+  constructor() {
+    this.listeners = new Map();
+
+    // Volume 3D unificado: índice = z * (width * height) + y * width + x
+    this.width = 16;
+    this.height = 24;
+    this.depth = 12;
+    this.voxels = new Uint32Array(this.width * this.height * this.depth);
+
+    // Estado do editor 2D
+    this.axis = "top";
+    this.activeSlice = 0;
+    this.tool = "pencil";
+    this.color = "#e63946";
+    this.brushSize = 1;
+    this.stripMode = false;
+    this.mirrorX = false;
+    this.mirrorY = false;
+    this.onionSkin = true;
+    this.showGrid = true;
+
+    // Câmera 2D
+    this.zoom2D = 18;
+    this.pan2DX = 0;
+    this.pan2DY = 0;
+
+    // Câmera 3D (Visualizador)
+    this.angle3D = 0.65;
+    this.pitch3D = 0.56;
+    this.spacing3D = 1.6;
+    this.zoom3D = 9;
+    this.pan3DX = 0;
+    this.pan3DY = 0;
+    this.shading3D = true;
+    this.autoRotate3D = false;
+
+    // Paleta e histórico
+    this.palette = [...SpriteStackModel.DEFAULT_PALETTE];
+    this.history = [];
+    this.historyIndex = -1;
+    this.maxHistory = 50;
+
+    // Atalhos
+    this.shortcuts = this.loadShortcuts();
+  }
+
+  /* ==================== OBSERVER ==================== */
+
+  on(event, callback) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event).add(callback);
+  }
+
+  emit(event, payload) {
+    const subs = this.listeners.get(event);
+    if (!subs) return;
+    subs.forEach((cb) => cb(payload));
+  }
+
+  /* ==================== UTILITÁRIOS DE COR ==================== */
+
+  static hexToUint32(hex) {
+    const clean = hex.replace("#", "");
+    const r = parseInt(clean.slice(0, 2), 16) || 0;
+    const g = parseInt(clean.slice(2, 4), 16) || 0;
+    const b = parseInt(clean.slice(4, 6), 16) || 0;
+    return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  }
+
+  static uint32ToHex(val) {
+    if (!val) return null;
+    const r = val & 255;
+    const g = (val >>> 8) & 255;
+    const b = (val >>> 16) & 255;
+    return "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
+  }
+
+  /* ==================== GEOMETRIA DOS 5 EIXOS ==================== */
+
+  getAxisMetrics(axis = this.axis) {
+    switch (axis) {
+      case "front":
+      case "back":
+        return { sliceW: this.width, sliceH: this.depth, sliceCount: this.height };
+      case "left":
+      case "right":
+        return { sliceW: this.height, sliceH: this.depth, sliceCount: this.width };
+      case "top":
+      default:
+        return { sliceW: this.width, sliceH: this.height, sliceCount: this.depth };
+    }
+  }
+
+  map2DTo3D(u, v, slice, axis = this.axis) {
+    switch (axis) {
+      case "front":
+        return { x: u, y: this.height - 1 - slice, z: this.depth - 1 - v };
+      case "back":
+        return { x: this.width - 1 - u, y: slice, z: this.depth - 1 - v };
+      case "left":
+        return { x: slice, y: u, z: this.depth - 1 - v };
+      case "right":
+        return { x: this.width - 1 - slice, y: this.height - 1 - u, z: this.depth - 1 - v };
+      case "top":
+      default:
+        return { x: u, y: v, z: slice };
+    }
+  }
+
+  inBounds3D(x, y, z) {
+    return x >= 0 && x < this.width && y >= 0 && y < this.height && z >= 0 && z < this.depth;
+  }
+
+  getVoxel(x, y, z) {
+    if (!this.inBounds3D(x, y, z)) return 0;
+    return this.voxels[z * (this.width * this.height) + y * this.width + x];
+  }
+
+  setVoxel(x, y, z, colorUint32) {
+    if (!this.inBounds3D(x, y, z)) return false;
+    const idx = z * (this.width * this.height) + y * this.width + x;
+    if (this.voxels[idx] === colorUint32) return false;
+    this.voxels[idx] = colorUint32;
+    return true;
+  }
+
+  getPixel2D(u, v, slice = this.activeSlice, axis = this.axis) {
+    const { x, y, z } = this.map2DTo3D(u, v, slice, axis);
+    return this.getVoxel(x, y, z);
+  }
+
+  paintBrush2D(u, v, slice, colorUint32) {
+    const { sliceW, sliceH } = this.getAxisMetrics();
+    const radius = Math.floor(this.brushSize / 2);
+    const start = -radius;
+    const end = this.brushSize - 1 - radius;
+    let changed = false;
+
+    const plot = (pu, pv) => {
+      if (pu < 0 || pu >= sliceW || pv < 0 || pv >= sliceH) return;
+      const { x, y, z } = this.map2DTo3D(pu, pv, slice);
+      if (this.setVoxel(x, y, z, colorUint32)) changed = true;
+    };
+
+    for (let dy = start; dy <= end; dy++) {
+      for (let dx = start; dx <= end; dx++) {
+        const tu = u + dx;
+        const tv = v + dy;
+        plot(tu, tv);
+        if (this.mirrorX) plot(sliceW - 1 - tu, tv);
+        if (this.mirrorY) plot(tu, sliceH - 1 - tv);
+        if (this.mirrorX && this.mirrorY) plot(sliceW - 1 - tu, sliceH - 1 - tv);
+      }
+    }
+
+    if (changed) this.emit("voxelsChanged");
+    return changed;
+  }
+
+  paintLine2D(u0, v0, u1, v1, slice, colorUint32) {
+    let x0 = u0;
+    let y0 = v0;
+    const dx = Math.abs(u1 - u0);
+    const dy = Math.abs(v1 - v0);
+    const sx = u0 < u1 ? 1 : -1;
+    const sy = v0 < v1 ? 1 : -1;
+    let err = dx - dy;
+    let changed = false;
+
+    while (true) {
+      if (this.paintBrush2D(x0, y0, slice, colorUint32)) changed = true;
+      if (x0 === u1 && y0 === v1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
+    }
+    return changed;
+  }
+
+  floodFill2D(startU, startV, slice, newColorUint32) {
+    const { sliceW, sliceH } = this.getAxisMetrics();
+    if (startU < 0 || startU >= sliceW || startV < 0 || startV >= sliceH) return false;
+    const targetColor = this.getPixel2D(startU, startV, slice);
+    if (targetColor === newColorUint32) return false;
+
+    const stack = [[startU, startV]];
+    const visited = new Uint8Array(sliceW * sliceH);
+    let changed = false;
+
+    while (stack.length > 0) {
+      const [u, v] = stack.pop();
+      if (u < 0 || u >= sliceW || v < 0 || v >= sliceH) continue;
+      const key = v * sliceW + u;
+      if (visited[key]) continue;
+      if (this.getPixel2D(u, v, slice) !== targetColor) continue;
+
+      visited[key] = 1;
+      const { x, y, z } = this.map2DTo3D(u, v, slice);
+      this.setVoxel(x, y, z, newColorUint32);
+      changed = true;
+
+      stack.push([u + 1, v], [u - 1, v], [u, v + 1], [u, v - 1]);
+    }
+
+    if (changed) this.emit("voxelsChanged");
+    return changed;
+  }
+
+  /* ==================== HISTÓRICO (UNDO / REDO) ==================== */
+
+  pushHistory() {
+    const snapshot = {
+      width: this.width,
+      height: this.height,
+      depth: this.depth,
+      voxels: new Uint32Array(this.voxels)
+    };
+    this.history = this.history.slice(0, this.historyIndex + 1);
+    this.history.push(snapshot);
+    if (this.history.length > this.maxHistory) {
+      this.history.shift();
+    }
+    this.historyIndex = this.history.length - 1;
+  }
+
+  undo() {
+    if (this.historyIndex <= 0) return false;
+    this.historyIndex--;
+    this.restoreSnapshot(this.history[this.historyIndex]);
+    return true;
+  }
+
+  redo() {
+    if (this.historyIndex >= this.history.length - 1) return false;
+    this.historyIndex++;
+    this.restoreSnapshot(this.history[this.historyIndex]);
+    return true;
+  }
+
+  restoreSnapshot(snap) {
+    this.width = snap.width;
+    this.height = snap.height;
+    this.depth = snap.depth;
+    this.voxels = new Uint32Array(snap.voxels);
+    this.clampActiveSlice();
+    this.emit("projectChanged");
+  }
+
+  /* ==================== PROJETO & CAMADAS (Z) ==================== */
+
+  createBlank(width, height, depth) {
+    this.width = Math.max(4, Math.min(64, width | 0));
+    this.height = Math.max(4, Math.min(64, height | 0));
+    this.depth = Math.max(1, Math.min(64, depth | 0));
+    this.voxels = new Uint32Array(this.width * this.height * this.depth);
+    this.axis = "top";
+    this.activeSlice = 0;
+    this.resetHistory();
+    this.emit("projectChanged");
+  }
+
+  resetHistory() {
+    this.history = [];
+    this.historyIndex = -1;
+    this.pushHistory();
+  }
+
+  clampActiveSlice() {
+    const { sliceCount } = this.getAxisMetrics();
+    this.activeSlice = Math.max(0, Math.min(sliceCount - 1, this.activeSlice));
+  }
+
+  addLayerZ(duplicateCurrent = false) {
+    if (this.depth >= 64) return;
+    const planeSize = this.width * this.height;
+    const insertAt = this.axis === "top" ? this.activeSlice + 1 : this.depth;
+    const nextDepth = this.depth + 1;
+    const nextVoxels = new Uint32Array(planeSize * nextDepth);
+
+    for (let z = 0; z < insertAt; z++) {
+      nextVoxels.set(this.voxels.subarray(z * planeSize, (z + 1) * planeSize), z * planeSize);
+    }
+    if (duplicateCurrent && insertAt > 0) {
+      const srcZ = insertAt - 1;
+      nextVoxels.set(this.voxels.subarray(srcZ * planeSize, (srcZ + 1) * planeSize), insertAt * planeSize);
+    }
+    for (let z = insertAt; z < this.depth; z++) {
+      nextVoxels.set(this.voxels.subarray(z * planeSize, (z + 1) * planeSize), (z + 1) * planeSize);
+    }
+
+    this.depth = nextDepth;
+    this.voxels = nextVoxels;
+    if (this.axis === "top") this.activeSlice = insertAt;
+    this.pushHistory();
+    this.emit("projectChanged");
+  }
+
+  deleteLayerZ() {
+    if (this.depth <= 1) return;
+    const planeSize = this.width * this.height;
+    const delZ = this.axis === "top" ? this.activeSlice : this.depth - 1;
+    const nextDepth = this.depth - 1;
+    const nextVoxels = new Uint32Array(planeSize * nextDepth);
+
+    let dst = 0;
+    for (let z = 0; z < this.depth; z++) {
+      if (z === delZ) continue;
+      nextVoxels.set(this.voxels.subarray(z * planeSize, (z + 1) * planeSize), dst * planeSize);
+      dst++;
+    }
+
+    this.depth = nextDepth;
+    this.voxels = nextVoxels;
+    this.clampActiveSlice();
+    this.pushHistory();
+    this.emit("projectChanged");
+  }
+
+  moveLayerZ(delta) {
+    if (this.axis !== "top") return;
+    const target = this.activeSlice + delta;
+    if (target < 0 || target >= this.depth) return;
+
+    const planeSize = this.width * this.height;
+    const aStart = this.activeSlice * planeSize;
+    const bStart = target * planeSize;
+    const temp = this.voxels.slice(aStart, aStart + planeSize);
+    this.voxels.set(this.voxels.subarray(bStart, bStart + planeSize), aStart);
+    this.voxels.set(temp, bStart);
+
+    this.activeSlice = target;
+    this.pushHistory();
+    this.emit("projectChanged");
+  }
+
+  clearCurrentSlice() {
+    const { sliceW, sliceH } = this.getAxisMetrics();
+    for (let v = 0; v < sliceH; v++) {
+      for (let u = 0; u < sliceW; u++) {
+        const { x, y, z } = this.map2DTo3D(u, v, this.activeSlice);
+        this.setVoxel(x, y, z, 0);
+      }
+    }
+    this.pushHistory();
+    this.emit("voxelsChanged");
+  }
+
+  clearAll() {
+    this.voxels.fill(0);
+    this.pushHistory();
+    this.emit("voxelsChanged");
+  }
+
+  /* ==================== SETTERS DE ESTADO ==================== */
+
+  setAxis(axis) {
+    if (!SpriteStackModel.AXIS_NAMES[axis]) return;
+    this.axis = axis;
+    this.clampActiveSlice();
+    this.emit("uiChanged");
+  }
+
+  setActiveSlice(index) {
+    const { sliceCount } = this.getAxisMetrics();
+    const clamped = Math.max(0, Math.min(sliceCount - 1, index | 0));
+    if (clamped === this.activeSlice) return;
+    this.activeSlice = clamped;
+    this.emit("uiChanged");
+  }
+
+  setTool(tool) {
+    this.tool = tool;
+    this.emit("uiChanged");
+  }
+
+  setColor(hex) {
+    this.color = hex.toLowerCase();
+    this.emit("uiChanged");
+  }
+
+  addPaletteColor(hex = this.color) {
+    const normalized = hex.toLowerCase();
+    if (!this.palette.includes(normalized)) {
+      this.palette.push(normalized);
+      this.emit("paletteChanged");
+    }
+  }
+
+  setBrushSize(size) {
+    this.brushSize = Math.max(1, Math.min(4, size | 0));
+    this.emit("uiChanged");
+  }
+
+  toggleFlag(prop) {
+    this[prop] = !this[prop];
+    this.emit("uiChanged");
+    if (prop === "shading3D") this.emit("previewChanged");
+  }
+
+  setCamera3D(patch) {
+    Object.assign(this, patch);
+    this.emit("previewChanged");
+  }
+
+  resetCamera3D() {
+    this.angle3D = 0.65;
+    this.pitch3D = 0.56;
+    this.zoom3D = 9;
+    this.pan3DX = 0;
+    this.pan3DY = 0;
+    this.emit("previewChanged");
+  }
+
+  /* ==================== ATALHOS ==================== */
+
+  loadShortcuts() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SpriteStackModel.STORAGE_SHORTCUTS_KEY));
+      if (saved && typeof saved === "object") {
+        return { ...SpriteStackModel.SHORTCUT_PRESETS.padrao, ...saved };
+      }
+    } catch (_) {
+      // Ignora erro de armazenamento local
+    }
+    return { ...SpriteStackModel.SHORTCUT_PRESETS.padrao };
+  }
+
+  saveShortcuts() {
+    try {
+      localStorage.setItem(SpriteStackModel.STORAGE_SHORTCUTS_KEY, JSON.stringify(this.shortcuts));
+    } catch (_) {
+      // Ignora erro de armazenamento local
+    }
+  }
+
+  applyShortcutPreset(name) {
+    const preset = SpriteStackModel.SHORTCUT_PRESETS[name];
+    if (!preset) return;
+    this.shortcuts = { ...preset };
+    this.saveShortcuts();
+    this.emit("shortcutsChanged");
+  }
+
+  setShortcut(action, combo) {
+    this.shortcuts[action] = combo;
+    this.saveShortcuts();
+    this.emit("shortcutsChanged");
+  }
+
+  /* ==================== MODELOS PRONTOS (PRESETS) ==================== */
+
+  loadPresetCar() {
+    this.width = 16;
+    this.height = 24;
+    this.depth = 12;
+    this.voxels = new Uint32Array(this.width * this.height * this.depth);
+
+    const C = {
+      tire: SpriteStackModel.hexToUint32("#181a20"),
+      rim: SpriteStackModel.hexToUint32("#c7cedb"),
+      chassis: SpriteStackModel.hexToUint32("#2b303a"),
+      body: SpriteStackModel.hexToUint32("#e63946"),
+      stripe: SpriteStackModel.hexToUint32("#ffffff"),
+      glass: SpriteStackModel.hexToUint32("#8ecae6"),
+      headlight: SpriteStackModel.hexToUint32("#ffe66d"),
+      taillight: SpriteStackModel.hexToUint32("#ff6b6b"),
+      roof: SpriteStackModel.hexToUint32("#d62828")
+    };
+
+    const fillBox = (x0, x1, y0, y1, z0, z1, col) => {
+      for (let z = z0; z <= z1; z++) {
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) this.setVoxel(x, y, z, col);
+        }
+      }
+    };
+
+    // Rodas (Base)
+    [4, 5, 6, 17, 18, 19].forEach((y) => {
+      fillBox(2, 3, y, y, 0, 2, C.tire);
+      fillBox(12, 13, y, y, 0, 2, C.tire);
+    });
+    [5, 18].forEach((y) => {
+      this.setVoxel(2, y, 1, C.rim);
+      this.setVoxel(13, y, 1, C.rim);
+    });
+
+    // Chassi e carroceria
+    fillBox(3, 12, 2, 21, 1, 2, C.chassis);
+    fillBox(3, 12, 2, 21, 3, 5, C.body);
+
+    // Faixa esportiva
+    fillBox(7, 8, 2, 21, 5, 5, C.stripe);
+
+    // Faróis (frente = y alto) e lanternas (trás = y baixo)
+    fillBox(4, 5, 21, 21, 3, 4, C.headlight);
+    fillBox(10, 11, 21, 21, 3, 4, C.headlight);
+    fillBox(4, 5, 2, 2, 3, 4, C.taillight);
+    fillBox(10, 11, 2, 2, 3, 4, C.taillight);
+
+    // Cabine e vidros
+    fillBox(4, 11, 7, 15, 6, 8, C.glass);
+    fillBox(5, 10, 8, 14, 6, 8, C.chassis);
+    [7, 15].forEach((y) => {
+      fillBox(4, 4, y, y, 6, 8, C.body);
+      fillBox(11, 11, y, y, 6, 8, C.body);
+    });
+
+    // Teto
+    fillBox(4, 11, 7, 15, 9, 10, C.roof);
+    fillBox(7, 8, 7, 15, 10, 10, C.stripe);
+
+    // Aerofólio traseiro
+    fillBox(4, 11, 3, 3, 7, 7, C.chassis);
+    this.setVoxel(5, 3, 6, C.chassis);
+    this.setVoxel(10, 3, 6, C.chassis);
+
+    this.axis = "top";
+    this.activeSlice = 0;
+    this.resetHistory();
+    this.emit("projectChanged");
+  }
+
+  loadPresetHouse() {
+    this.width = 16;
+    this.height = 16;
+    this.depth = 14;
+    this.voxels = new Uint32Array(this.width * this.height * this.depth);
+
+    const C = {
+      grass: SpriteStackModel.hexToUint32("#52b788"),
+      stone: SpriteStackModel.hexToUint32("#707a94"),
+      wall: SpriteStackModel.hexToUint32("#d4a373"),
+      wood: SpriteStackModel.hexToUint32("#6f4e37"),
+      window: SpriteStackModel.hexToUint32("#ffe66d"),
+      roof: SpriteStackModel.hexToUint32("#e63946"),
+      leaf: SpriteStackModel.hexToUint32("#2a9d8f")
+    };
+
+    const fillBox = (x0, x1, y0, y1, z0, z1, col) => {
+      for (let z = z0; z <= z1; z++) {
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) this.setVoxel(x, y, z, col);
+        }
+      }
+    };
+
+    // Terreno
+    fillBox(1, 14, 1, 14, 0, 0, C.grass);
+    fillBox(2, 10, 3, 12, 1, 1, C.stone);
+
+    // Paredes da casa
+    fillBox(2, 10, 3, 12, 2, 7, C.wall);
+    fillBox(3, 9, 4, 11, 2, 7, 0);
+
+    // Porta e janelas
+    fillBox(5, 7, 12, 12, 2, 5, C.wood);
+    fillBox(3, 4, 12, 12, 4, 5, C.window);
+    fillBox(8, 9, 12, 12, 4, 5, C.window);
+    fillBox(2, 2, 6, 8, 4, 5, C.window);
+
+    // Telhado triangular
+    for (let step = 0; step < 5; step++) {
+      fillBox(1 + step, 11 - step, 2, 13, 8 + step, 8 + step, C.roof);
+    }
+
+    // Chaminé
+    fillBox(8, 9, 5, 6, 9, 13, C.stone);
+
+    // Árvore ao lado
+    fillBox(13, 13, 6, 6, 1, 4, C.wood);
+    fillBox(12, 14, 5, 7, 5, 7, C.leaf);
+    fillBox(13, 13, 6, 6, 8, 8, C.leaf);
+
+    this.axis = "top";
+    this.activeSlice = 0;
+    this.resetHistory();
+    this.emit("projectChanged");
+  }
+
+  /* ==================== IMPORTAÇÃO / EXPORTAÇÃO PNG ==================== */
+
+  exportHorizontalStripCanvas() {
+    const canvas = document.createElement("canvas");
+    canvas.width = this.width * this.depth;
+    canvas.height = this.height;
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(canvas.width, canvas.height);
+    const out = new Uint32Array(img.data.buffer);
+
+    for (let z = 0; z < this.depth; z++) {
+      for (let y = 0; y < this.height; y++) {
+        for (let x = 0; x < this.width; x++) {
+          out[y * canvas.width + (z * this.width + x)] = this.getVoxel(x, y, z);
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
+  importFromImage(image, sliceW, sliceH) {
+    const w = Math.max(4, Math.min(64, sliceW | 0));
+    const h = Math.max(4, Math.min(64, sliceH | 0));
+    const depth = Math.max(1, Math.min(64, Math.floor(image.width / w)));
+
+    const off = document.createElement("canvas");
+    off.width = w * depth;
+    off.height = h;
+    const ctx = off.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, 0, 0, w * depth, h, 0, 0, w * depth, h);
+    const data = new Uint32Array(ctx.getImageData(0, 0, off.width, off.height).data.buffer);
+
+    this.width = w;
+    this.height = h;
+    this.depth = depth;
+    this.voxels = new Uint32Array(w * h * depth);
+
+    for (let z = 0; z < depth; z++) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const px = data[y * off.width + (z * w + x)];
+          const alpha = (px >>> 24) & 255;
+          this.setVoxel(x, y, z, alpha > 20 ? ((255 << 24) | (px & 0x00ffffff)) >>> 0 : 0);
+        }
+      }
+    }
+
+    this.axis = "top";
+    this.activeSlice = 0;
+    this.resetHistory();
+    this.emit("projectChanged");
+  }
+}

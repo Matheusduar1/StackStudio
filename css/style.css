@@ -9,6 +9,7 @@
   --text-muted: #9aa3b5;
   --accent: #4f8cff;
   --accent-hover: #6ba0ff;
+  --accent-cyan: #38bdf8;
   --danger: #e55353;
 
   --left-w: 58px;
@@ -133,7 +134,7 @@ hr.resizer:focus-visible {
   position: absolute;
   top: calc(100% + 2px);
   left: 0;
-  min-width: 235px;
+  min-width: 245px;
   margin: 0;
   padding: 5px;
   list-style: none;
@@ -763,7 +764,7 @@ body.alt-eyedropper #editor-canvas {
   border-radius: 10px;
   background: var(--bg-panel);
   color: var(--text);
-  width: min(480px, 92vw);
+  width: min(460px, 92vw);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
 
@@ -776,10 +777,20 @@ body.alt-eyedropper #editor-canvas {
   backdrop-filter: blur(3px);
 }
 
+/* Posiciona o modal de Redimensionar à esquerda para manter o Visualizador 360° livre */
+.modal-live-left {
+  margin: auto auto auto clamp(16px, 5vw, 84px);
+}
+
+.modal-live-left::backdrop {
+  background: rgba(8, 10, 14, 0.28);
+  backdrop-filter: none;
+}
+
 .modal form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 16px;
 }
 
@@ -797,7 +808,7 @@ body.alt-eyedropper #editor-canvas {
 .modal fieldset {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 11px;
   margin: 0;
 }
 
@@ -829,11 +840,16 @@ body.alt-eyedropper #editor-canvas {
   color: var(--text);
 }
 
+.modal-grid input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .modal-presets,
 .shortcut-presets-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .modal-note {
@@ -846,7 +862,26 @@ body.alt-eyedropper #editor-canvas {
 .resize-options {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.resize-options[hidden],
+.anchor-grid[hidden] {
+  display: none;
+}
+
+.sheet-info-badge {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: var(--accent-cyan);
+  font: 11px var(--font-mono);
+}
+
+.sheet-info-badge:empty {
+  display: none;
 }
 
 .field-stack {
@@ -869,10 +904,6 @@ body.alt-eyedropper #editor-canvas {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-}
-
-.anchor-grid[hidden] {
-  display: none;
 }
 
 .shortcuts-table {

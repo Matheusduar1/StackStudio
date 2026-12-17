@@ -45,10 +45,13 @@ class SpriteStackView {
       newDepth: document.getElementById("new-depth"),
       modalResize: document.getElementById("modal-resize"),
       resizeCurrentDims: document.getElementById("resize-current-dims"),
+      resizeSheetInfo: document.getElementById("resize-sheet-info"),
+      resizeMode: document.getElementById("resize-mode"),
       resizeWidth: document.getElementById("resize-width"),
       resizeHeight: document.getElementById("resize-height"),
       resizeDepth: document.getElementById("resize-depth"),
-      resizeMode: document.getElementById("resize-mode"),
+      resizeResliceGroup: document.getElementById("resize-reslice-group"),
+      resizeReverseZ: document.getElementById("resize-reverse-z"),
       resizeAnchorGroup: document.getElementById("resize-anchor-group"),
       resizeAnchorXY: document.getElementById("resize-anchor-xy"),
       resizeAnchorZ: document.getElementById("resize-anchor-z"),
@@ -81,6 +84,52 @@ class SpriteStackView {
 
     ro2D.observe(this.dom.editorViewport);
     ro3D.observe(this.dom.previewViewport);
+  }
+
+  /* ==================== AUTO-ENQUADRAMENTO 2D E 3D ==================== */
+
+  autoFit2D() {
+    const m = this.model;
+    const rect = this.dom.editorViewport.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const { sliceW, sliceH, sliceCount } = m.getAxisMetrics();
+    const totalCols = m.stripMode ? sliceCount * sliceW + (sliceCount - 1) * SpriteStackView.STRIP_GAP_CELLS : sliceW;
+    const fitX = (rect.width * 0.78) / Math.max(1, totalCols);
+    const fitY = (rect.height * 0.78) / Math.max(1, sliceH);
+
+    m.zoom2D = Math.max(3, Math.min(48, Math.min(fitX, fitY)));
+    m.pan2DX = 0;
+    m.pan2DY = 0;
+    this.syncUI();
+    this.render2D();
+  }
+
+  autoFit3D(resetOrientation = false) {
+    const m = this.model;
+    if (resetOrientation) {
+      m.angle3D = 0.65;
+      m.pitch3D = 0.56;
+    }
+
+    const rect = this.dom.previewViewport.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const diag = Math.hypot(m.width, m.height);
+      const stackUnitH = Math.max(0, m.depth - 1) * (m.spacing3D / 5.5);
+      const fitW = (rect.width * 0.66) / Math.max(1, diag);
+      const fitH = (rect.height * 0.72) / Math.max(1, diag * m.pitch3D + stackUnitH);
+      m.zoom3D = Math.max(1.2, Math.min(24, Math.min(fitW, fitH)));
+    }
+
+    m.pan3DX = 0;
+    m.pan3DY = 0;
+    this.syncUI();
+    this.render3D();
+  }
+
+  autoFitCameras(resetOrientation3D = false) {
+    this.autoFit2D();
+    this.autoFit3D(resetOrientation3D);
   }
 
   /* ==================== SINCRONIZAÇÃO DE UI ==================== */
@@ -294,6 +343,10 @@ class SpriteStackView {
       return;
     }
     cards.forEach((canvas, z) => {
+      if (canvas.width !== this.model.width || canvas.height !== this.model.height) {
+        canvas.width = this.model.width;
+        canvas.height = this.model.height;
+      }
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
@@ -525,7 +578,6 @@ class SpriteStackView {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Fundo sutil de estúdio
     const cx = canvas.width / 2 + m.pan3DX * dpr;
     const cy = canvas.height / 2 + m.pan3DY * dpr;
     const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(canvas.width, canvas.height) * 0.65);
@@ -536,8 +588,9 @@ class SpriteStackView {
 
     const scale = m.zoom3D * dpr;
     const stepY = m.spacing3D * (scale / 5.5);
-    const totalStackH = (m.depth - 1) * stepY;
-    const baseY = cy + totalStackH * 0.45;
+    const totalStackH = Math.max(0, m.depth - 1) * stepY;
+    // Centraliza o bloco 3D exatamente no eixo vertical do visualizador
+    const baseY = cy + totalStackH * 0.5;
     const drawW = m.width * scale;
     const drawH = m.height * scale;
 
@@ -561,7 +614,7 @@ class SpriteStackView {
     ctx.restore();
 
     // Empilhamento das fatias (Base -> Topo) com sub-passos para volume sólido
-    const subPasses = Math.max(1, Math.min(5, Math.ceil(stepY / dpr)));
+    const subPasses = Math.max(1, Math.min(4, Math.ceil(stepY / dpr)));
 
     ctx.imageSmoothingEnabled = false;
     for (let z = 0; z < m.depth; z++) {

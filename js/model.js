@@ -1,5 +1,7 @@
 class SpriteStackModel {
   static STORAGE_SHORTCUTS_KEY = "stackstudio_shortcuts_v2";
+  static MAX_DIM = 128;
+  static MAX_DEPTH = 128;
 
   static SHORTCUT_PRESETS = {
     padrao: {
@@ -112,6 +114,9 @@ class SpriteStackModel {
     this.height = 24;
     this.depth = 12;
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
+
+    // Spritesheet PNG original preservado para refatiamento sem perda
+    this.sourceImage = null;
 
     // Estado do editor 2D
     this.axis = "top";
@@ -312,15 +317,34 @@ class SpriteStackModel {
     return changed;
   }
 
-  /* ==================== HISTÓRICO (UNDO / REDO) ==================== */
+  /* ==================== SNAPSHOTS & HISTÓRICO (UNDO / REDO) ==================== */
 
-  pushHistory() {
-    const snapshot = {
+  createSnapshot() {
+    return {
       width: this.width,
       height: this.height,
       depth: this.depth,
+      axis: this.axis,
+      activeSlice: this.activeSlice,
+      sourceImage: this.sourceImage,
       voxels: new Uint32Array(this.voxels)
     };
+  }
+
+  applySnapshot(snap, silent = false) {
+    this.width = snap.width;
+    this.height = snap.height;
+    this.depth = snap.depth;
+    this.voxels = new Uint32Array(snap.voxels);
+    this.sourceImage = snap.sourceImage ?? null;
+    if (snap.axis) this.axis = snap.axis;
+    if (typeof snap.activeSlice === "number") this.activeSlice = snap.activeSlice;
+    this.clampActiveSlice();
+    if (!silent) this.emit("projectChanged");
+  }
+
+  pushHistory() {
+    const snapshot = this.createSnapshot();
     this.history = this.history.slice(0, this.historyIndex + 1);
     this.history.push(snapshot);
     if (this.history.length > this.maxHistory) {
@@ -332,43 +356,40 @@ class SpriteStackModel {
   undo() {
     if (this.historyIndex <= 0) return false;
     this.historyIndex--;
-    this.restoreSnapshot(this.history[this.historyIndex]);
+    this.applySnapshot(this.history[this.historyIndex]);
     return true;
   }
 
   redo() {
     if (this.historyIndex >= this.history.length - 1) return false;
     this.historyIndex++;
-    this.restoreSnapshot(this.history[this.historyIndex]);
+    this.applySnapshot(this.history[this.historyIndex]);
     return true;
   }
 
-  restoreSnapshot(snap) {
-    this.width = snap.width;
-    this.height = snap.height;
-    this.depth = snap.depth;
-    this.voxels = new Uint32Array(snap.voxels);
-    this.clampActiveSlice();
-    this.emit("projectChanged");
-  }
-
-  /* ==================== PROJETO, REDIMENSIONAMENTO & CAMADAS (Z) ==================== */
+  /* ==================== PROJETO, REDIMENSIONAMENTO & REFATIAMENTO ==================== */
 
   createBlank(width, height, depth) {
-    this.width = Math.max(4, Math.min(64, width | 0));
-    this.height = Math.max(4, Math.min(64, height | 0));
-    this.depth = Math.max(1, Math.min(64, depth | 0));
+    this.width = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, width | 0));
+    this.height = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, height | 0));
+    this.depth = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, depth | 0));
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
+    this.sourceImage = null;
     this.axis = "top";
     this.activeSlice = 0;
     this.resetHistory();
     this.emit("projectChanged");
   }
 
-  resizeVolume(newWidth, newHeight, newDepth, { mode = "canvas", anchorXY = "center", anchorZ = "base" } = {}) {
-    const w = Math.max(4, Math.min(64, newWidth | 0));
-    const h = Math.max(4, Math.min(64, newHeight | 0));
-    const d = Math.max(1, Math.min(64, newDepth | 0));
+  resizeVolume(
+    newWidth,
+    newHeight,
+    newDepth,
+    { mode = "canvas", anchorXY = "center", anchorZ = "base", pushHist = true } = {}
+  ) {
+    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, newWidth | 0));
+    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, newHeight | 0));
+    const d = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, newDepth | 0));
 
     if (w === this.width && h === this.height && d === this.depth) return false;
 
@@ -379,7 +400,7 @@ class SpriteStackModel {
     const nextVoxels = new Uint32Array(w * h * d);
 
     if (mode === "scale") {
-      // Escala pixel-perfect (Nearest-Neighbor) em 3D sem borrar pixels
+      // Escala pixel-perfect (Nearest-Neighbor) em 3D sem borrar
       for (let z = 0; z < d; z++) {
         const oz = Math.min(oldD - 1, Math.floor((z * oldD) / d));
         for (let y = 0; y < h; y++) {
@@ -391,7 +412,7 @@ class SpriteStackModel {
         }
       }
     } else {
-      // Mantém pixels intactos (expande ou recorta conforme âncora escolhida)
+      // Mantém os pixels intactos reposicionando conforme a âncora (padrão: centro X/Y, base Z)
       const offsetX = anchorXY === "center" ? Math.floor((w - oldW) / 2) : 0;
       const offsetY = anchorXY === "center" ? Math.floor((h - oldH) / 2) : 0;
       const offsetZ = anchorZ === "center" ? Math.floor((d - oldD) / 2) : 0;
@@ -416,9 +437,91 @@ class SpriteStackModel {
     this.depth = d;
     this.voxels = nextVoxels;
     this.clampActiveSlice();
-    this.pushHistory();
+    if (pushHist) this.pushHistory();
     this.emit("projectChanged");
     return true;
+  }
+
+  /**
+   * Lê um spritesheet (PNG importado ou tira atual) de CIMA PARA BAIXO e da ESQUERDA PARA A DIREITA,
+   * reconstruindo todas as fatias Z (Base → Topo) e atualizando automaticamente o 3D.
+   */
+  sliceFromImage(source, sliceW, sliceH, { reverseZ = false, pushHist = true, saveAsSource = false } = {}) {
+    if (!source || !source.width || !source.height) return null;
+
+    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, sliceW | 0));
+    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, sliceH | 0));
+
+    const cols = Math.max(1, Math.floor(source.width / w));
+    const rows = Math.max(1, Math.floor(source.height / h));
+    const total = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, cols * rows));
+
+    // Extrai pixels 1:1 do spritesheet inteiro sem escalar nem distorcer
+    const off = document.createElement("canvas");
+    off.width = source.width;
+    off.height = source.height;
+    const ctx = off.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0);
+    const data = new Uint32Array(ctx.getImageData(0, 0, source.width, source.height).data.buffer);
+
+    this.width = w;
+    this.height = h;
+    this.depth = total;
+    this.voxels = new Uint32Array(w * h * total);
+    if (saveAsSource) this.sourceImage = source;
+
+    let frameIdx = 0;
+    for (let row = 0; row < rows && frameIdx < total; row++) {
+      for (let col = 0; col < cols && frameIdx < total; col++) {
+        const z = reverseZ ? total - 1 - frameIdx : frameIdx;
+        const startX = col * w;
+        const startY = row * h;
+
+        for (let y = 0; y < h; y++) {
+          const srcY = startY + y;
+          if (srcY >= source.height) break;
+          const rowOffset = srcY * source.width;
+          for (let x = 0; x < w; x++) {
+            const srcX = startX + x;
+            if (srcX >= source.width) break;
+            const px = data[rowOffset + srcX];
+            const alpha = (px >>> 24) & 255;
+            if (alpha > 20) {
+              this.setVoxel(x, y, z, ((255 << 24) | (px & 0x00ffffff)) >>> 0);
+            }
+          }
+        }
+        frameIdx++;
+      }
+    }
+
+    this.axis = "top";
+    this.activeSlice = 0;
+    if (pushHist) this.pushHistory();
+    this.emit("projectChanged");
+    return { cols, rows, total, srcW: source.width, srcH: source.height };
+  }
+
+  static guessSliceDimensions(imgWidth, imgHeight) {
+    // 1. Tira horizontal clássica (1 linha de quadros quadrados)
+    if (imgHeight >= 4 && imgHeight <= SpriteStackModel.MAX_DIM && imgWidth >= imgHeight && imgWidth % imgHeight === 0) {
+      return { w: imgHeight, h: imgHeight };
+    }
+    // 2. Tira vertical clássica (1 coluna de quadros quadrados)
+    if (imgWidth >= 4 && imgWidth <= SpriteStackModel.MAX_DIM && imgHeight > imgWidth && imgHeight % imgWidth === 0) {
+      return { w: imgWidth, h: imgWidth };
+    }
+    // 3. Grid multi-linha: busca tamanho comum divisor exato (32, 16, 24, 48, 64, 8)
+    for (const candidate of [32, 16, 24, 48, 64, 8]) {
+      if (imgWidth >= candidate && imgHeight >= candidate && imgWidth % candidate === 0 && imgHeight % candidate === 0) {
+        return { w: candidate, h: candidate };
+      }
+    }
+    return {
+      w: Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Math.min(imgWidth, 32))),
+      h: Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Math.min(imgHeight, 32)))
+    };
   }
 
   resetHistory() {
@@ -433,7 +536,7 @@ class SpriteStackModel {
   }
 
   addLayerZ(duplicateCurrent = false) {
-    if (this.depth >= 64) return;
+    if (this.depth >= SpriteStackModel.MAX_DEPTH) return;
     const planeSize = this.width * this.height;
     const insertAt = this.axis === "top" ? this.activeSlice + 1 : this.depth;
     const nextDepth = this.depth + 1;
@@ -564,15 +667,6 @@ class SpriteStackModel {
     this.emit("previewChanged");
   }
 
-  resetCamera3D() {
-    this.angle3D = 0.65;
-    this.pitch3D = 0.56;
-    this.zoom3D = 9;
-    this.pan3DX = 0;
-    this.pan3DY = 0;
-    this.emit("previewChanged");
-  }
-
   /* ==================== ATALHOS ==================== */
 
   loadShortcuts() {
@@ -616,6 +710,7 @@ class SpriteStackModel {
     this.height = 24;
     this.depth = 12;
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
+    this.sourceImage = null;
 
     const C = {
       tire: SpriteStackModel.hexToUint32("#181a20"),
@@ -637,7 +732,6 @@ class SpriteStackModel {
       }
     };
 
-    // Rodas (Base)
     [4, 5, 6, 17, 18, 19].forEach((y) => {
       fillBox(2, 3, y, y, 0, 2, C.tire);
       fillBox(12, 13, y, y, 0, 2, C.tire);
@@ -647,20 +741,15 @@ class SpriteStackModel {
       this.setVoxel(13, y, 1, C.rim);
     });
 
-    // Chassi e carroceria
     fillBox(3, 12, 2, 21, 1, 2, C.chassis);
     fillBox(3, 12, 2, 21, 3, 5, C.body);
-
-    // Faixa esportiva
     fillBox(7, 8, 2, 21, 5, 5, C.stripe);
 
-    // Faróis (frente = y alto) e lanternas (trás = y baixo)
     fillBox(4, 5, 21, 21, 3, 4, C.headlight);
     fillBox(10, 11, 21, 21, 3, 4, C.headlight);
     fillBox(4, 5, 2, 2, 3, 4, C.taillight);
     fillBox(10, 11, 2, 2, 3, 4, C.taillight);
 
-    // Cabine e vidros
     fillBox(4, 11, 7, 15, 6, 8, C.glass);
     fillBox(5, 10, 8, 14, 6, 8, C.chassis);
     [7, 15].forEach((y) => {
@@ -668,11 +757,9 @@ class SpriteStackModel {
       fillBox(11, 11, y, y, 6, 8, C.body);
     });
 
-    // Teto
     fillBox(4, 11, 7, 15, 9, 10, C.roof);
     fillBox(7, 8, 7, 15, 10, 10, C.stripe);
 
-    // Aerofólio traseiro
     fillBox(4, 11, 3, 3, 7, 7, C.chassis);
     this.setVoxel(5, 3, 6, C.chassis);
     this.setVoxel(10, 3, 6, C.chassis);
@@ -688,6 +775,7 @@ class SpriteStackModel {
     this.height = 16;
     this.depth = 14;
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
+    this.sourceImage = null;
 
     const C = {
       grass: SpriteStackModel.hexToUint32("#52b788"),
@@ -707,29 +795,21 @@ class SpriteStackModel {
       }
     };
 
-    // Terreno
     fillBox(1, 14, 1, 14, 0, 0, C.grass);
     fillBox(2, 10, 3, 12, 1, 1, C.stone);
-
-    // Paredes da casa
     fillBox(2, 10, 3, 12, 2, 7, C.wall);
     fillBox(3, 9, 4, 11, 2, 7, 0);
 
-    // Porta e janelas
     fillBox(5, 7, 12, 12, 2, 5, C.wood);
     fillBox(3, 4, 12, 12, 4, 5, C.window);
     fillBox(8, 9, 12, 12, 4, 5, C.window);
     fillBox(2, 2, 6, 8, 4, 5, C.window);
 
-    // Telhado triangular
     for (let step = 0; step < 5; step++) {
       fillBox(1 + step, 11 - step, 2, 13, 8 + step, 8 + step, C.roof);
     }
 
-    // Chaminé
     fillBox(8, 9, 5, 6, 9, 13, C.stone);
-
-    // Árvore ao lado
     fillBox(13, 13, 6, 6, 1, 4, C.wood);
     fillBox(12, 14, 5, 7, 5, 7, C.leaf);
     fillBox(13, 13, 6, 6, 8, 8, C.leaf);
@@ -740,7 +820,7 @@ class SpriteStackModel {
     this.emit("projectChanged");
   }
 
-  /* ==================== IMPORTAÇÃO / EXPORTAÇÃO PNG ==================== */
+  /* ==================== EXPORTAÇÃO PNG ==================== */
 
   exportHorizontalStripCanvas() {
     const canvas = document.createElement("canvas");
@@ -759,39 +839,5 @@ class SpriteStackModel {
     }
     ctx.putImageData(img, 0, 0);
     return canvas;
-  }
-
-  importFromImage(image, sliceW, sliceH) {
-    const w = Math.max(4, Math.min(64, sliceW | 0));
-    const h = Math.max(4, Math.min(64, sliceH | 0));
-    const depth = Math.max(1, Math.min(64, Math.floor(image.width / w)));
-
-    const off = document.createElement("canvas");
-    off.width = w * depth;
-    off.height = h;
-    const ctx = off.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, 0, 0, w * depth, h, 0, 0, w * depth, h);
-    const data = new Uint32Array(ctx.getImageData(0, 0, off.width, off.height).data.buffer);
-
-    this.width = w;
-    this.height = h;
-    this.depth = depth;
-    this.voxels = new Uint32Array(w * h * depth);
-
-    for (let z = 0; z < depth; z++) {
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const px = data[y * off.width + (z * w + x)];
-          const alpha = (px >>> 24) & 255;
-          this.setVoxel(x, y, z, alpha > 20 ? ((255 << 24) | (px & 0x00ffffff)) >>> 0 : 0);
-        }
-      }
-    }
-
-    this.axis = "top";
-    this.activeSlice = 0;
-    this.resetHistory();
-    this.emit("projectChanged");
   }
 }

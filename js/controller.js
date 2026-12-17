@@ -20,6 +20,11 @@ class SpriteStackController {
     this.recordingShortcutAction = null;
     this.importFromNewModal = false;
 
+    // Controle de prévia ao vivo no modal de Redimensionar / Refatiar
+    this.resizeOriginSnapshot = null;
+    this.resizeFallbackSheet = null;
+    this.resizeCommitted = false;
+
     this.bindModelEvents();
     this.bindMenuBar();
     this.bindActionsAndControls();
@@ -31,6 +36,7 @@ class SpriteStackController {
 
     // Carrega exemplo inicial para visualização imediata e abre modal de dimensões
     this.model.loadPresetCar();
+    this.view.autoFitCameras(true);
     this.view.dom.modalNew.showModal();
   }
 
@@ -161,6 +167,7 @@ class SpriteStackController {
         const size = Number(resizePresetBtn.dataset.resizePreset);
         d.resizeWidth.value = size;
         d.resizeHeight.value = size;
+        this.previewLiveResize();
         return;
       }
 
@@ -210,54 +217,148 @@ class SpriteStackController {
       const h = Number(d.newHeight.value);
       const z = Number(d.newDepth.value);
       this.model.createBlank(w, h, z);
-      this.resetCamera2D();
-      this.model.resetCamera3D();
+      this.view.autoFitCameras(true);
     });
 
-    // Alterna visibilidade da âncora conforme modo escolhido no modal de Redimensionar
-    d.resizeMode.addEventListener("change", () => {
-      d.resizeAnchorGroup.hidden = d.resizeMode.value === "scale";
+    // Prévia ao vivo no modal de Redimensionar / Refatiar
+    const liveInputs = [
+      d.resizeMode,
+      d.resizeWidth,
+      d.resizeHeight,
+      d.resizeDepth,
+      d.resizeReverseZ,
+      d.resizeAnchorXY,
+      d.resizeAnchorZ
+    ];
+    liveInputs.forEach((input) => {
+      input.addEventListener("input", () => this.previewLiveResize());
+      input.addEventListener("change", () => this.previewLiveResize());
     });
 
-    // Formulário de Redimensionar Projeto Atual
     document.getElementById("form-resize-project").addEventListener("submit", () => {
-      const w = Number(d.resizeWidth.value);
-      const h = Number(d.resizeHeight.value);
-      const z = Number(d.resizeDepth.value);
-      const changed = this.model.resizeVolume(w, h, z, {
-        mode: d.resizeMode.value,
-        anchorXY: d.resizeAnchorXY.value,
-        anchorZ: d.resizeAnchorZ.value
-      });
-      if (changed) {
-        this.view.render2D();
-        this.view.render3D();
-      }
+      this.previewLiveResize();
+      this.resizeCommitted = true;
+      this.model.pushHistory();
+      this.resizeOriginSnapshot = null;
+      this.resizeFallbackSheet = null;
     });
 
-    // Importação de PNG (detecta dimensões quadradas automaticamente ou respeita modal Novo)
+    // Se fechar sem clicar em Aplicar (Cancelar, X ou Esc), restaura estado anterior
+    d.modalResize.addEventListener("close", () => {
+      if (!this.resizeCommitted && this.resizeOriginSnapshot) {
+        this.model.applySnapshot(this.resizeOriginSnapshot);
+        this.view.autoFitCameras(false);
+      }
+      this.resizeOriginSnapshot = null;
+      this.resizeFallbackSheet = null;
+      this.resizeCommitted = false;
+    });
+
+    // Importação de Spritesheet PNG (lê de cima para baixo, esquerda para direita)
     d.fileImport.addEventListener("change", () => {
       const file = d.fileImport.files[0];
       if (!file) return;
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
-        let w;
-        let h;
-        if (this.importFromNewModal) {
-          w = Number(d.newWidth.value) || img.height;
-          h = Number(d.newHeight.value) || img.height;
-        } else {
-          h = Math.max(4, Math.min(64, img.height));
-          w = img.width % h === 0 ? h : Math.max(4, Math.min(64, this.model.width));
-        }
+        const guess = SpriteStackModel.guessSliceDimensions(img.width, img.height);
+        const w = this.importFromNewModal ? (Number(d.newWidth.value) || guess.w) : guess.w;
+        const h = this.importFromNewModal ? (Number(d.newHeight.value) || guess.h) : guess.h;
         this.importFromNewModal = false;
-        this.model.importFromImage(img, w, h);
+
+        this.model.sliceFromImage(img, w, h, { reverseZ: false, pushHist: true, saveAsSource: true });
+        this.view.autoFitCameras(true);
         URL.revokeObjectURL(url);
         d.fileImport.value = "";
+
+        // Abre o painel de Refatiar ao lado do 3D para ajustar em 1 clique caso o tamanho seja outro
+        this.openResizeModal(true);
       };
       img.src = url;
     });
+  }
+
+  openResizeModal(forceReslice = false) {
+    const m = this.model;
+    const d = this.view.dom;
+
+    this.resizeOriginSnapshot = m.createSnapshot();
+    this.resizeFallbackSheet = m.sourceImage ? null : m.exportHorizontalStripCanvas();
+    this.resizeCommitted = false;
+
+    d.resizeCurrentDims.textContent = `${m.width} × ${m.height} × ${m.depth}`;
+    d.resizeWidth.value = m.width;
+    d.resizeHeight.value = m.height;
+    d.resizeDepth.value = m.depth;
+    d.resizeReverseZ.checked = false;
+
+    // Se existe um PNG importado (ou acabou de importar), entra direto no modo Refatiar
+    d.resizeMode.value = (forceReslice || m.sourceImage) ? "reslice" : "canvas";
+    this.updateResizeModalControls();
+    d.modalResize.showModal();
+  }
+
+  updateResizeModalControls() {
+    const d = this.view.dom;
+    const mode = d.resizeMode.value;
+    const isReslice = mode === "reslice";
+    const isCanvas = mode === "canvas";
+
+    d.resizeResliceGroup.hidden = !isReslice;
+    d.resizeAnchorGroup.hidden = !isCanvas;
+    d.resizeDepth.disabled = isReslice;
+
+    const source = this.resizeOriginSnapshot?.sourceImage || this.resizeFallbackSheet;
+    if (isReslice && source) {
+      const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
+      const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeHeight.value) || 16));
+      const cols = Math.max(1, Math.floor(source.width / w));
+      const rows = Math.max(1, Math.floor(source.height / h));
+      const total = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, cols * rows));
+      d.resizeDepth.value = total;
+      const originLabel = this.resizeOriginSnapshot?.sourceImage ? "PNG original" : "Tira atual";
+      d.resizeSheetInfo.textContent = `${originLabel} (${source.width}×${source.height}px) → ${cols} col × ${rows} lin = ${total} fatias Z`;
+    } else {
+      d.resizeSheetInfo.textContent = "";
+    }
+  }
+
+  previewLiveResize() {
+    if (!this.resizeOriginSnapshot) return;
+    const d = this.view.dom;
+    const mode = d.resizeMode.value;
+
+    this.updateResizeModalControls();
+
+    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
+    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeHeight.value) || 16));
+    const z = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, Number(d.resizeDepth.value) || 1));
+
+    // Parte sempre do snapshot original para evitar distorção cumulativa durante os testes ao vivo
+    this.model.applySnapshot(this.resizeOriginSnapshot, true);
+
+    if (mode === "reslice") {
+      const source = this.resizeOriginSnapshot.sourceImage || this.resizeFallbackSheet;
+      if (source) {
+        const res = this.model.sliceFromImage(source, w, h, {
+          reverseZ: d.resizeReverseZ.checked,
+          pushHist: false,
+          saveAsSource: Boolean(this.resizeOriginSnapshot.sourceImage)
+        });
+        if (res) d.resizeDepth.value = res.total;
+      }
+    } else {
+      const changed = this.model.resizeVolume(w, h, z, {
+        mode,
+        anchorXY: d.resizeAnchorXY.value,
+        anchorZ: d.resizeAnchorZ.value,
+        pushHist: false
+      });
+      if (!changed) this.model.emit("projectChanged");
+    }
+
+    // Reposiciona e reenquadra automaticamente o sprite no 3D e no 2D
+    this.view.autoFitCameras(false);
   }
 
   runAction(action) {
@@ -272,12 +373,7 @@ class SpriteStackController {
         d.modalNew.showModal();
         break;
       case "openResizeModal":
-        d.resizeCurrentDims.textContent = `${m.width} × ${m.height} × ${m.depth}`;
-        d.resizeWidth.value = m.width;
-        d.resizeHeight.value = m.height;
-        d.resizeDepth.value = m.depth;
-        d.resizeAnchorGroup.hidden = d.resizeMode.value === "scale";
-        d.modalResize.showModal();
+        this.openResizeModal(false);
         break;
       case "openShortcuts":
         this.recordingShortcutAction = null;
@@ -286,20 +382,20 @@ class SpriteStackController {
         break;
       case "loadCar":
         m.loadPresetCar();
-        this.resetCamera2D();
+        this.view.autoFitCameras(true);
         break;
       case "loadCarAndClose":
         m.loadPresetCar();
-        this.resetCamera2D();
+        this.view.autoFitCameras(true);
         d.modalNew.close();
         break;
       case "loadHouse":
         m.loadPresetHouse();
-        this.resetCamera2D();
+        this.view.autoFitCameras(true);
         break;
       case "loadHouseAndClose":
         m.loadPresetHouse();
-        this.resetCamera2D();
+        this.view.autoFitCameras(true);
         d.modalNew.close();
         break;
       case "importPng":
@@ -315,10 +411,10 @@ class SpriteStackController {
         this.downloadHorizontalStrip();
         break;
       case "undo":
-        m.undo();
+        if (m.undo()) this.view.autoFitCameras(false);
         break;
       case "redo":
-        m.redo();
+        if (m.redo()) this.view.autoFitCameras(false);
         break;
       case "clearSlice":
         m.clearCurrentSlice();
@@ -349,6 +445,7 @@ class SpriteStackController {
         break;
       case "toggleStripMode":
         m.toggleFlag("stripMode");
+        this.view.autoFit2D();
         break;
       case "toggleMirrorX":
         m.toggleFlag("mirrorX");
@@ -369,10 +466,10 @@ class SpriteStackController {
         m.toggleFlag("shading3D");
         break;
       case "reset3DCamera":
-        m.resetCamera3D();
+        this.view.autoFit3D(true);
         break;
       case "reset2DCamera":
-        this.resetCamera2D();
+        this.view.autoFit2D();
         break;
       case "resetLayout":
         this.resetLayout();
@@ -389,14 +486,6 @@ class SpriteStackController {
     link.download = `stack_${this.model.width}x${this.model.height}_${this.model.depth}camadas.png`;
     link.href = canvas.toDataURL("image/png");
     link.click();
-  }
-
-  resetCamera2D() {
-    this.model.zoom2D = 18;
-    this.model.pan2DX = 0;
-    this.model.pan2DY = 0;
-    this.view.syncUI(this.isAltPressed);
-    this.view.render2D();
   }
 
   /* ==================== EDITOR 2D (DESENHO, ZOOM, PAN) ==================== */
@@ -539,7 +628,7 @@ class SpriteStackController {
 
       const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
       const prevZoom = this.model.zoom2D;
-      const nextZoom = Math.max(3, Math.min(64, prevZoom * factor));
+      const nextZoom = Math.max(2, Math.min(64, prevZoom * factor));
       const ratio = nextZoom / prevZoom;
 
       this.model.pan2DX = mouseX - (mouseX - this.model.pan2DX) * ratio;
@@ -577,7 +666,6 @@ class SpriteStackController {
       const dy = e.clientY - this.lastPointer3D.y;
       this.lastPointer3D = { x: e.clientX, y: e.clientY };
 
-      // Segurar Espaço (ou botão do meio) move o visualizador; soltar Espaço volta a girar 360°
       if (this.isSpacePressed || this.isMiddlePan3D) {
         this.model.setCamera3D({
           pan3DX: this.model.pan3DX + dx,
@@ -602,11 +690,10 @@ class SpriteStackController {
     canvas.addEventListener("pointerup", end3D);
     canvas.addEventListener("pointercancel", end3D);
 
-    // Zoom pelo Scroll no visualizador 3D
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const nextZoom = Math.max(2, Math.min(28, this.model.zoom3D * factor));
+      const nextZoom = Math.max(1, Math.min(32, this.model.zoom3D * factor));
       this.model.setCamera3D({ zoom3D: nextZoom });
     }, { passive: false });
   }
@@ -692,7 +779,6 @@ class SpriteStackController {
 
   bindKeyboard() {
     window.addEventListener("keydown", (e) => {
-      // Modo de gravação de novo atalho
       if (this.recordingShortcutAction) {
         e.preventDefault();
         if (e.key === "Escape") {
@@ -712,7 +798,6 @@ class SpriteStackController {
       const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
       if (isTyping) return;
 
-      // Segurar Espaço: modo mover (Pan) no visualizador 3D e no editor 2D
       if (e.code === "Space") {
         e.preventDefault();
         if (!this.isSpacePressed) {
@@ -722,7 +807,6 @@ class SpriteStackController {
         return;
       }
 
-      // Segurar Alt: Conta-Gotas temporário
       if (e.key === "Alt") {
         e.preventDefault();
         if (!this.isAltPressed) {
@@ -736,7 +820,6 @@ class SpriteStackController {
       const combo = this.formatKeyCombo(e);
       if (!combo) return;
 
-      // Atalhos globais de arquivo / projeto
       if (combo === "ctrl+n") {
         e.preventDefault();
         this.runAction("openNewModal");
@@ -753,7 +836,6 @@ class SpriteStackController {
         return;
       }
 
-      // Verifica atalhos customizáveis do usuário
       const matched = Object.entries(this.model.shortcuts).find(([, bind]) => bind === combo);
       if (!matched) return;
 
@@ -789,9 +871,9 @@ class SpriteStackController {
       bucket: () => this.model.setTool("bucket"),
       line: () => this.model.setTool("line"),
       eyedropper: () => this.model.setTool("eyedropper"),
-      undo: () => this.model.undo(),
-      redo: () => this.model.redo(),
-      stripMode: () => this.model.toggleFlag("stripMode"),
+      undo: () => { if (this.model.undo()) this.view.autoFitCameras(false); },
+      redo: () => { if (this.model.redo()) this.view.autoFitCameras(false); },
+      stripMode: () => { this.model.toggleFlag("stripMode"); this.view.autoFit2D(); },
       toggleGrid: () => this.model.toggleFlag("showGrid"),
       onionSkin: () => this.model.toggleFlag("onionSkin"),
       mirrorX: () => this.model.toggleFlag("mirrorX"),

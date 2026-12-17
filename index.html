@@ -35,6 +35,7 @@
             <li role="none"><button type="button" role="menuitem" data-action="clearSlice">Limpar Fatia Atual</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="clearAll">Limpar Volume Inteiro</button></li>
             <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openResizeModal">Redimensionar Projeto... <kbd>Ctrl+R</kbd></button></li>
             <li role="none"><button type="button" role="menuitem" data-action="openShortcuts">Personalizar Atalhos...</button></li>
           </menu>
         </li>
@@ -119,6 +120,7 @@
       <fieldset class="opt-group opt-right" aria-label="Atalhos e projeto">
         <legend class="sr-only">Atalhos e projeto</legend>
         <button type="button" class="chip" data-action="openNewModal">Novo (L×A×Z)</button>
+        <button type="button" class="chip" data-action="openResizeModal" title="Redimensionar projeto atual sem perder a arte">⤢ Redimensionar</button>
         <button type="button" class="chip" data-action="openShortcuts">⌨ Atalhos</button>
       </fieldset>
     </section>
@@ -224,7 +226,7 @@
 
   <footer class="statusbar">
     <output id="status-coords">X: — Y: — Z: —</output>
-    <output id="status-dims">16 × 24 × 12</output>
+    <button type="button" id="status-dims" class="status-dims-btn" data-action="openResizeModal" title="Clique para redimensionar o projeto atual">16 × 24 × 12</button>
     <output id="status-tool">Ferramenta: Lápis</output>
     <small id="status-hint">Segure Espaço + arraste no 3D para mover • Sem Espaço gira 360°</small>
     <a
@@ -275,6 +277,78 @@
       <footer class="modal-footer">
         <button type="button" class="btn-ghost" data-close-modal="modal-new">Continuar Atual</button>
         <button type="submit" class="btn-accent">Criar em Branco</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="modal-resize" class="modal">
+    <form method="dialog" id="form-resize-project">
+      <header class="modal-header">
+        <h2>Redimensionar Projeto Atual</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-resize" aria-label="Fechar">✕</button>
+      </header>
+
+      <p class="modal-note">
+        Dimensão atual: <strong id="resize-current-dims">16 × 24 × 12</strong> (alteração reversível com <kbd>Ctrl+Z</kbd>).
+      </p>
+
+      <fieldset class="modal-grid">
+        <legend>Novas Dimensões (em pixels)</legend>
+        <label>
+          <span>Largura (X)</span>
+          <input type="number" id="resize-width" min="4" max="64" value="16" required>
+        </label>
+        <label>
+          <span>Altura (Y)</span>
+          <input type="number" id="resize-height" min="4" max="64" value="16" required>
+        </label>
+        <label>
+          <span>Camadas Base→Topo (Z)</span>
+          <input type="number" id="resize-depth" min="1" max="64" value="12" required>
+        </label>
+      </fieldset>
+
+      <fieldset class="modal-presets">
+        <legend>Tamanhos rápidos (L × A)</legend>
+        <button type="button" class="btn-xs" data-resize-preset="16">16×16</button>
+        <button type="button" class="btn-xs" data-resize-preset="24">24×24</button>
+        <button type="button" class="btn-xs" data-resize-preset="32">32×32</button>
+        <button type="button" class="btn-xs" data-resize-preset="48">48×48</button>
+        <button type="button" class="btn-xs" data-resize-preset="64">64×64</button>
+      </fieldset>
+
+      <fieldset class="resize-options">
+        <legend>Comportamento da Arte</legend>
+        <label class="field-stack">
+          <span>Modo</span>
+          <select id="resize-mode">
+            <option value="canvas">Manter pixels (Expandir / Recortar tela)</option>
+            <option value="scale">Escalar pixel art (Esticar / Reduzir sem borrar)</option>
+          </select>
+        </label>
+
+        <fieldset class="anchor-grid" id="resize-anchor-group">
+          <legend>Âncora (ao expandir ou recortar)</legend>
+          <label class="field-stack">
+            <span>Plano X / Y</span>
+            <select id="resize-anchor-xy">
+              <option value="center">Centro</option>
+              <option value="top-left">Canto Superior Esquerdo</option>
+            </select>
+          </label>
+          <label class="field-stack">
+            <span>Camadas (Z)</span>
+            <select id="resize-anchor-z">
+              <option value="base">Base (Z = 1 fixo)</option>
+              <option value="center">Centro</option>
+            </select>
+          </label>
+        </fieldset>
+      </fieldset>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn-ghost" data-close-modal="modal-resize">Cancelar</button>
+        <button type="submit" class="btn-accent">Aplicar Redimensionamento</button>
       </footer>
     </form>
   </dialog>

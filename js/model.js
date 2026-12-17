@@ -352,7 +352,7 @@ class SpriteStackModel {
     this.emit("projectChanged");
   }
 
-  /* ==================== PROJETO & CAMADAS (Z) ==================== */
+  /* ==================== PROJETO, REDIMENSIONAMENTO & CAMADAS (Z) ==================== */
 
   createBlank(width, height, depth) {
     this.width = Math.max(4, Math.min(64, width | 0));
@@ -363,6 +363,62 @@ class SpriteStackModel {
     this.activeSlice = 0;
     this.resetHistory();
     this.emit("projectChanged");
+  }
+
+  resizeVolume(newWidth, newHeight, newDepth, { mode = "canvas", anchorXY = "center", anchorZ = "base" } = {}) {
+    const w = Math.max(4, Math.min(64, newWidth | 0));
+    const h = Math.max(4, Math.min(64, newHeight | 0));
+    const d = Math.max(1, Math.min(64, newDepth | 0));
+
+    if (w === this.width && h === this.height && d === this.depth) return false;
+
+    const oldW = this.width;
+    const oldH = this.height;
+    const oldD = this.depth;
+    const oldVoxels = this.voxels;
+    const nextVoxels = new Uint32Array(w * h * d);
+
+    if (mode === "scale") {
+      // Escala pixel-perfect (Nearest-Neighbor) em 3D sem borrar pixels
+      for (let z = 0; z < d; z++) {
+        const oz = Math.min(oldD - 1, Math.floor((z * oldD) / d));
+        for (let y = 0; y < h; y++) {
+          const oy = Math.min(oldH - 1, Math.floor((y * oldH) / h));
+          for (let x = 0; x < w; x++) {
+            const ox = Math.min(oldW - 1, Math.floor((x * oldW) / w));
+            nextVoxels[z * (w * h) + y * w + x] = oldVoxels[oz * (oldW * oldH) + oy * oldW + ox];
+          }
+        }
+      }
+    } else {
+      // Mantém pixels intactos (expande ou recorta conforme âncora escolhida)
+      const offsetX = anchorXY === "center" ? Math.floor((w - oldW) / 2) : 0;
+      const offsetY = anchorXY === "center" ? Math.floor((h - oldH) / 2) : 0;
+      const offsetZ = anchorZ === "center" ? Math.floor((d - oldD) / 2) : 0;
+
+      for (let z = 0; z < oldD; z++) {
+        const nz = z + offsetZ;
+        if (nz < 0 || nz >= d) continue;
+        for (let y = 0; y < oldH; y++) {
+          const ny = y + offsetY;
+          if (ny < 0 || ny >= h) continue;
+          for (let x = 0; x < oldW; x++) {
+            const nx = x + offsetX;
+            if (nx < 0 || nx >= w) continue;
+            nextVoxels[nz * (w * h) + ny * w + nx] = oldVoxels[z * (oldW * oldH) + y * oldW + x];
+          }
+        }
+      }
+    }
+
+    this.width = w;
+    this.height = h;
+    this.depth = d;
+    this.voxels = nextVoxels;
+    this.clampActiveSlice();
+    this.pushHistory();
+    this.emit("projectChanged");
+    return true;
   }
 
   resetHistory() {

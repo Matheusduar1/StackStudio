@@ -18,6 +18,7 @@ class SpriteStackController {
 
     this.menuOpen = false;
     this.recordingShortcutAction = null;
+    this.importFromNewModal = false;
 
     this.bindModelEvents();
     this.bindMenuBar();
@@ -155,6 +156,14 @@ class SpriteStackController {
         return;
       }
 
+      const resizePresetBtn = e.target.closest("[data-resize-preset]");
+      if (resizePresetBtn) {
+        const size = Number(resizePresetBtn.dataset.resizePreset);
+        d.resizeWidth.value = size;
+        d.resizeHeight.value = size;
+        return;
+      }
+
       const presetBtn = e.target.closest("[data-shortcut-preset]");
       if (presetBtn) {
         this.recordingShortcutAction = null;
@@ -205,15 +214,44 @@ class SpriteStackController {
       this.model.resetCamera3D();
     });
 
-    // Importação de PNG
+    // Alterna visibilidade da âncora conforme modo escolhido no modal de Redimensionar
+    d.resizeMode.addEventListener("change", () => {
+      d.resizeAnchorGroup.hidden = d.resizeMode.value === "scale";
+    });
+
+    // Formulário de Redimensionar Projeto Atual
+    document.getElementById("form-resize-project").addEventListener("submit", () => {
+      const w = Number(d.resizeWidth.value);
+      const h = Number(d.resizeHeight.value);
+      const z = Number(d.resizeDepth.value);
+      const changed = this.model.resizeVolume(w, h, z, {
+        mode: d.resizeMode.value,
+        anchorXY: d.resizeAnchorXY.value,
+        anchorZ: d.resizeAnchorZ.value
+      });
+      if (changed) {
+        this.view.render2D();
+        this.view.render3D();
+      }
+    });
+
+    // Importação de PNG (detecta dimensões quadradas automaticamente ou respeita modal Novo)
     d.fileImport.addEventListener("change", () => {
       const file = d.fileImport.files[0];
       if (!file) return;
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
-        const w = Number(d.newWidth.value) || this.model.width;
-        const h = Number(d.newHeight.value) || img.height;
+        let w;
+        let h;
+        if (this.importFromNewModal) {
+          w = Number(d.newWidth.value) || img.height;
+          h = Number(d.newHeight.value) || img.height;
+        } else {
+          h = Math.max(4, Math.min(64, img.height));
+          w = img.width % h === 0 ? h : Math.max(4, Math.min(64, this.model.width));
+        }
+        this.importFromNewModal = false;
         this.model.importFromImage(img, w, h);
         URL.revokeObjectURL(url);
         d.fileImport.value = "";
@@ -232,6 +270,14 @@ class SpriteStackController {
         d.newHeight.value = m.height;
         d.newDepth.value = m.depth;
         d.modalNew.showModal();
+        break;
+      case "openResizeModal":
+        d.resizeCurrentDims.textContent = `${m.width} × ${m.height} × ${m.depth}`;
+        d.resizeWidth.value = m.width;
+        d.resizeHeight.value = m.height;
+        d.resizeDepth.value = m.depth;
+        d.resizeAnchorGroup.hidden = d.resizeMode.value === "scale";
+        d.modalResize.showModal();
         break;
       case "openShortcuts":
         this.recordingShortcutAction = null;
@@ -257,9 +303,11 @@ class SpriteStackController {
         d.modalNew.close();
         break;
       case "importPng":
+        this.importFromNewModal = false;
         d.fileImport.click();
         break;
       case "importPngAndClose":
+        this.importFromNewModal = true;
         d.modalNew.close();
         d.fileImport.click();
         break;
@@ -688,7 +736,7 @@ class SpriteStackController {
       const combo = this.formatKeyCombo(e);
       if (!combo) return;
 
-      // Atalhos globais de arquivo
+      // Atalhos globais de arquivo / projeto
       if (combo === "ctrl+n") {
         e.preventDefault();
         this.runAction("openNewModal");
@@ -697,6 +745,11 @@ class SpriteStackController {
       if (combo === "ctrl+s") {
         e.preventDefault();
         this.runAction("exportPng");
+        return;
+      }
+      if (combo === "ctrl+r") {
+        e.preventDefault();
+        this.runAction("openResizeModal");
         return;
       }
 

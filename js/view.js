@@ -34,7 +34,11 @@ class SpriteStackView {
       btnMirrorX: document.getElementById("btn-mirror-x"),
       btnMirrorY: document.getElementById("btn-mirror-y"),
       btnOnion: document.getElementById("btn-onion"),
+      onionAlpha: document.getElementById("onion-alpha"),
+      onionAlphaOutput: document.getElementById("onion-alpha-output"),
       btnGrid: document.getElementById("btn-grid"),
+      bgThemeSelect: document.getElementById("bg-theme-select"),
+      btnBgTheme: document.getElementById("btn-bg-theme"),
       btnAutoRotate: document.getElementById("btn-autorotate"),
       statusCoords: document.getElementById("status-coords"),
       statusDims: document.getElementById("status-dims"),
@@ -55,9 +59,17 @@ class SpriteStackView {
       resizeAnchorGroup: document.getElementById("resize-anchor-group"),
       resizeAnchorXY: document.getElementById("resize-anchor-xy"),
       resizeAnchorZ: document.getElementById("resize-anchor-z"),
+      modalSprite2D: document.getElementById("modal-sprite2d"),
+      s2dInfo: document.getElementById("s2d-info"),
+      s2dProfile: document.getElementById("s2d-profile"),
+      s2dThickness: document.getElementById("s2d-thickness"),
+      s2dRepeat: document.getElementById("s2d-repeat"),
+      s2dStep: document.getElementById("s2d-step"),
+      s2dTrim: document.getElementById("s2d-trim"),
       modalShortcuts: document.getElementById("modal-shortcuts"),
       shortcutsTbody: document.getElementById("shortcuts-tbody"),
-      fileImport: document.getElementById("file-import")
+      fileImport: document.getElementById("file-import"),
+      fileImportSprite2D: document.getElementById("file-import-sprite2d")
     };
 
     this.ctx2D = this.dom.editorCanvas.getContext("2d");
@@ -168,6 +180,23 @@ class SpriteStackView {
     this.dom.btnOnion.classList.toggle("active", m.onionSkin);
     this.dom.btnGrid.classList.toggle("active", m.showGrid);
     this.dom.btnAutoRotate.classList.toggle("active", m.autoRotate3D);
+
+    const onionPct = Math.round(m.onionAlpha * 100);
+    if (this.dom.onionAlpha) {
+      this.dom.onionAlpha.value = onionPct;
+      this.dom.onionAlpha.disabled = !m.onionSkin;
+    }
+    if (this.dom.onionAlphaOutput) {
+      this.dom.onionAlphaOutput.textContent = `${onionPct}%`;
+    }
+
+    const theme = SpriteStackModel.BG_THEMES[m.bgTheme] || SpriteStackModel.BG_THEMES.neutral;
+    if (this.dom.bgThemeSelect) this.dom.bgThemeSelect.value = m.bgTheme;
+    if (this.dom.btnBgTheme) this.dom.btnBgTheme.textContent = `◐ ${theme.label}`;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--checker-a", theme.checkerA);
+    rootStyle.setProperty("--checker-b", theme.checkerB);
+    rootStyle.setProperty("--viewport-bg", theme.stageBg);
 
     document.querySelectorAll("[data-axis]").forEach((el) => {
       el.classList.toggle("active", el.dataset.axis === m.axis);
@@ -411,8 +440,10 @@ class SpriteStackView {
     const m = this.model;
     const canvas = this.dom.editorCanvas;
     const layout = this.get2DLayout();
+    const theme = SpriteStackModel.BG_THEMES[m.bgTheme] || SpriteStackModel.BG_THEMES.neutral;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = theme.stageBg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const slicesToDraw = m.stripMode
       ? Array.from({ length: layout.sliceCount }, (_, i) => i)
@@ -425,10 +456,14 @@ class SpriteStackView {
       const sw = layout.sliceW * layout.cellPx;
       const sh = layout.sliceH * layout.cellPx;
 
-      // Fundo quadriculado de transparência
+      // Sombra suave atrás do quadro para destacar a área de pintura
+      ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+      ctx.fillRect(sx + 3 * layout.dpr, sy + 4 * layout.dpr, sw, sh);
+
+      // Fundo quadriculado de alta visibilidade (realça pixels escuros e claros)
       for (let v = 0; v < layout.sliceH; v++) {
         for (let u = 0; u < layout.sliceW; u++) {
-          ctx.fillStyle = (u + v) % 2 === 0 ? "#1b1f29" : "#222735";
+          ctx.fillStyle = (u + v) % 2 === 0 ? theme.checkerA : theme.checkerB;
           ctx.fillRect(
             sx + u * layout.cellPx,
             sy + v * layout.cellPx,
@@ -438,16 +473,28 @@ class SpriteStackView {
         }
       }
 
-      // Onion Skin (fatia anterior)
+      // Onion Skin (camada anterior bem visível, com contorno sutil em células vazias)
       if (m.onionSkin && sliceIdx > 0) {
         ctx.save();
-        ctx.globalAlpha = 0.28;
+        const showOnionGuide = layout.cellPx >= 9;
         for (let v = 0; v < layout.sliceH; v++) {
           for (let u = 0; u < layout.sliceW; u++) {
             const prevHex = SpriteStackModel.uint32ToHex(m.getPixel2D(u, v, sliceIdx - 1));
             if (!prevHex) continue;
+            const px = sx + u * layout.cellPx;
+            const py = sy + v * layout.cellPx;
+            ctx.globalAlpha = m.onionAlpha;
             ctx.fillStyle = prevHex;
-            ctx.fillRect(sx + u * layout.cellPx, sy + v * layout.cellPx, layout.cellPx, layout.cellPx);
+            ctx.fillRect(px, py, Math.ceil(layout.cellPx), Math.ceil(layout.cellPx));
+
+            if (showOnionGuide && !m.getPixel2D(u, v, sliceIdx)) {
+              ctx.globalAlpha = Math.min(0.95, m.onionAlpha + 0.16);
+              ctx.strokeStyle = "rgba(15, 18, 28, 0.42)";
+              ctx.lineWidth = Math.max(1, layout.dpr * 0.75);
+              ctx.strokeRect(px + 0.5, py + 0.5, Math.max(1, layout.cellPx - 1), Math.max(1, layout.cellPx - 1));
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+              ctx.strokeRect(px + 1.5, py + 1.5, Math.max(1, layout.cellPx - 3), Math.max(1, layout.cellPx - 3));
+            }
           }
         }
         ctx.restore();
@@ -480,9 +527,9 @@ class SpriteStackView {
         ctx.restore();
       }
 
-      // Grade de pixels
+      // Grade de pixels adaptada ao fundo atual
       if (m.showGrid && layout.cellPx >= 6) {
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.strokeStyle = theme.grid;
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let u = 0; u <= layout.sliceW; u++) {
@@ -575,14 +622,15 @@ class SpriteStackView {
     const canvas = this.dom.previewCanvas;
     const m = this.model;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const theme = SpriteStackModel.BG_THEMES[m.bgTheme] || SpriteStackModel.BG_THEMES.neutral;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const cx = canvas.width / 2 + m.pan3DX * dpr;
     const cy = canvas.height / 2 + m.pan3DY * dpr;
-    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(canvas.width, canvas.height) * 0.65);
-    grad.addColorStop(0, "#1d2230");
-    grad.addColorStop(1, "#0d0f14");
+    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(canvas.width, canvas.height) * 0.68);
+    grad.addColorStop(0, theme.gradInner);
+    grad.addColorStop(1, theme.gradOuter);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -599,12 +647,12 @@ class SpriteStackView {
     ctx.translate(cx, baseY + stepY * 0.5);
     ctx.scale(1, m.pitch3D);
     ctx.rotate(m.angle3D);
-    ctx.strokeStyle = "rgba(79, 140, 255, 0.25)";
+    ctx.strokeStyle = theme.compassStroke;
     ctx.lineWidth = 1.5 * dpr;
     ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
 
     // Seta indicando a "Frente" (+Y)
-    ctx.fillStyle = "rgba(79, 140, 255, 0.7)";
+    ctx.fillStyle = theme.compassArrow;
     ctx.beginPath();
     ctx.moveTo(0, drawH / 2 + 12 * dpr);
     ctx.lineTo(-6 * dpr, drawH / 2 + 4 * dpr);
@@ -630,10 +678,12 @@ class SpriteStackView {
       }
     }
 
-    // Indicador discreto do ângulo em graus
+    // Indicador discreto do ângulo em graus com contraste garantido
     const deg = (((Math.round((m.angle3D * 180) / Math.PI) % 360) + 360) % 360);
-    ctx.fillStyle = "rgba(230, 233, 240, 0.65)";
+    ctx.fillStyle = "rgba(12, 14, 20, 0.58)";
+    ctx.fillRect(6 * dpr, 5 * dpr, 40 * dpr, 17 * dpr);
+    ctx.fillStyle = "rgba(240, 243, 250, 0.92)";
     ctx.font = `600 ${11 * dpr}px ui-monospace, monospace`;
-    ctx.fillText(`${deg}°`, 10 * dpr, 18 * dpr);
+    ctx.fillText(`${deg}°`, 10 * dpr, 17 * dpr);
   }
 }

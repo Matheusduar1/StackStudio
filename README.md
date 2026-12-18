@@ -32,7 +32,9 @@ Em vez de trabalhar com camadas 2D desconexas, o editor utiliza um **volume 3D u
 
 ### Edição Multi-Eixo & Tira Única
 - **5 Vistas Sincronizadas**: alterne instantaneamente entre **Topo/Base (`Z`)**, **Frente (`Y`)**, **Trás (`-Y`)**, **Lado Esquerdo (`X`)** e **Lado Direito (`-X`)**. Qualquer pixel editado em qualquer face atualiza a tira horizontal de camadas automaticamente.
-- **Modo Camada Focada + Modo Tira Lado a Lado**: edite uma fatia isolada com *Onion Skin* (transparência da camada imediatamente abaixo) ou visualize e pinte todas as camadas da esquerda (Base) até a direita (Topo) simultaneamente.
+- **Modo Camada Focada + Modo Tira Lado a Lado**: edite uma fatia isolada com *Onion Skin* de visibilidade reforçada e opacidade ajustável (25%–85%), ou visualize e pinte todas as camadas da esquerda (Base) até a direita (Topo) simultaneamente.
+- **Conversor Exclusivo Sprite Comum (2D → 3D de Baixo para Cima)**: envie qualquer sprite 2D comum e o sistema lê linha a linha **da base até o topo** (pés → Base 1, cabeça → Topo), esculpindo automaticamente camadas 3D rotacionáveis (perfis *Orgânico*, *Extrusão*, *Relevo* ou *Fatia Plana*).
+- **Fundos de Alto Contraste**: alterne entre fundos **Neutro**, **Claro**, **Escuro** e **Contraste** sincronizados no Editor 2D, Visualizador 360° e Tira de Camadas para visualizar cores escuras e claras sem perda.
 - **Dimensões Personalizadas**: defina largura (`X`), altura (`Y`) e profundidade/camadas (`Z`) antes de começar, ou carregue modelos prontos (**Carro 3D** e **Casa & Árvore**).
 
 ### Ferramentas de Pixel Art

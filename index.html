@@ -22,6 +22,7 @@
             <li role="none"><button type="button" role="menuitem" data-action="loadCar">Exemplo: Carro 3D</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="loadHouse">Exemplo: Casa &amp; Árvore</button></li>
             <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="importSprite2D">✨ Converter Sprite Comum (2D → 3D)...</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="importPng">Importar Spritesheet PNG...</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="exportPng">Exportar Tira PNG <kbd>Ctrl+S</kbd></button></li>
           </menu>
@@ -62,6 +63,7 @@
             <li role="none"><button type="button" role="menuitem" data-action="toggleStripMode">Modo Tira Lado a Lado <kbd data-key-hint="stripMode"></kbd></button></li>
             <li role="none"><button type="button" role="menuitem" data-action="toggleGrid">Grade de Pixels <kbd data-key-hint="toggleGrid"></kbd></button></li>
             <li role="none"><button type="button" role="menuitem" data-action="toggleOnion">Onion Skin <kbd data-key-hint="onionSkin"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="cycleBgTheme">Alternar Fundo (Visibilidade)</button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
@@ -114,11 +116,25 @@
         <button type="button" class="chip" id="btn-mirror-x" data-action="toggleMirrorX">Espelho X</button>
         <button type="button" class="chip" id="btn-mirror-y" data-action="toggleMirrorY">Espelho Y</button>
         <button type="button" class="chip" id="btn-onion" data-action="toggleOnion">Onion Skin</button>
+        <label class="inline-field onion-alpha-field" title="Intensidade do Onion Skin">
+          <input type="range" id="onion-alpha" min="25" max="85" step="5" value="58" aria-label="Opacidade do Onion Skin">
+          <output id="onion-alpha-output">58%</output>
+        </label>
         <button type="button" class="chip" id="btn-grid" data-action="toggleGrid">Grade</button>
+        <label class="inline-field" title="Cor de fundo do editor e visualizador">
+          <span>Fundo</span>
+          <select id="bg-theme-select" class="compact-select" aria-label="Fundo do editor e visualizador">
+            <option value="neutral">Neutro</option>
+            <option value="light">Claro</option>
+            <option value="dark">Escuro</option>
+            <option value="chroma">Contraste</option>
+          </select>
+        </label>
       </fieldset>
 
       <fieldset class="opt-group opt-right" aria-label="Atalhos e projeto">
         <legend class="sr-only">Atalhos e projeto</legend>
+        <button type="button" class="chip chip-highlight" data-action="openSprite2DAction" title="Converter um sprite 2D comum em camadas 3D de baixo para cima">✨ Sprite 2D → 3D</button>
         <button type="button" class="chip" data-action="openNewModal">Novo (L×A×Z)</button>
         <button type="button" class="chip" data-action="openResizeModal" title="Redimensionar ou refatiar PNG atual (Ctrl+R)">⤢ Redimensionar</button>
         <button type="button" class="chip" data-action="openShortcuts">⌨ Atalhos</button>
@@ -168,6 +184,7 @@
         <header class="panel-header">
           <h2 class="panel-title">Visualizador 360°</h2>
           <menu class="inline-actions">
+            <li><button type="button" class="btn-xs" id="btn-bg-theme" data-action="cycleBgTheme" title="Alternar fundo de contraste">◐ Neutro</button></li>
             <li><button type="button" class="btn-xs" id="btn-autorotate" data-action="toggleAutoRotate">↻ Girar</button></li>
             <li><button type="button" class="btn-xs" data-action="reset3DCamera" title="Centralizar câmera 3D">⌖</button></li>
           </menu>
@@ -271,6 +288,7 @@
         <legend>Ou comece a partir de um modelo pronto</legend>
         <button type="button" class="btn-secondary" data-action="loadCarAndClose">🚗 Carro 3D (16×24×12)</button>
         <button type="button" class="btn-secondary" data-action="loadHouseAndClose">🏠 Casa &amp; Árvore (16×16×14)</button>
+        <button type="button" class="btn-secondary btn-highlight" data-action="importSprite2DAndClose">✨ Converter Sprite Comum (Baixo → Cima)</button>
         <button type="button" class="btn-secondary" data-action="importPngAndClose">📂 Importar Spritesheet PNG</button>
       </fieldset>
 
@@ -398,6 +416,78 @@
     </form>
   </dialog>
 
+  <dialog id="modal-sprite2d" class="modal modal-live-left">
+    <form method="dialog" id="form-sprite2d">
+      <header class="modal-header">
+        <h2>Converter Sprite Comum (Baixo → Cima)</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-sprite2d" aria-label="Fechar">✕</button>
+      </header>
+
+      <p class="modal-note">
+        Lê cada linha do sprite comum <strong>de baixo para cima</strong> (pés/base → Base 1, cabeça/ponta → Topo) criando camadas de Sprite Stacking 3D com prévia ao vivo ao lado.
+      </p>
+
+      <section class="s2d-meta-row" aria-label="Informações do sprite carregado">
+        <output id="s2d-info" class="sheet-info-badge"></output>
+        <button type="button" class="btn-xs" data-action="pickAnotherSprite2D">📂 Trocar Imagem...</button>
+      </section>
+
+      <fieldset class="resize-options">
+        <legend>Volume 3D das Camadas</legend>
+        <label class="field-stack">
+          <span>Perfil de profundidade</span>
+          <select id="s2d-profile">
+            <option value="rounded">Volume Orgânico / Arredondado (Personagens, Objetos)</option>
+            <option value="extrude">Extrusão Sólida Uniforme (Espadas, Escudos, Ícones)</option>
+            <option value="relief">Relevo por Brilho / Cor (Alto-Relevo)</option>
+            <option value="flat">Fatia Plana 1px (Para esculpir manualmente)</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset class="modal-grid">
+        <legend>Ajustes de Fatiamento</legend>
+        <label>
+          <span>Espessura 3D (Y)</span>
+          <input type="number" id="s2d-thickness" min="1" max="64" value="10" required>
+        </label>
+        <label>
+          <span>Repetir Camada (Z)</span>
+          <select id="s2d-repeat">
+            <option value="1">1× (1 linha = 1 Z)</option>
+            <option value="2">2× (Dobrar altura)</option>
+            <option value="3">3× (Triplicar)</option>
+          </select>
+        </label>
+        <label>
+          <span>Passo de Pixel</span>
+          <select id="s2d-step">
+            <option value="1">1px (Original)</option>
+            <option value="2">2px (Sprite 2×)</option>
+            <option value="3">3px (Sprite 3×)</option>
+            <option value="4">4px (Sprite 4×)</option>
+            <option value="6">6px (Sprite 6×)</option>
+            <option value="8">8px (Sprite 8×)</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset class="resize-options">
+        <legend>Alinhamento Vertical</legend>
+        <label class="checkbox-row">
+          <input type="checkbox" id="s2d-trim" checked>
+          <span>Recortar bordas transparentes (iniciar Base 1 no pé do sprite)</span>
+        </label>
+      </fieldset>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn-ghost" data-close-modal="modal-sprite2d">Cancelar</button>
+        <button type="submit" class="btn-accent">Criar Sprite Stack 3D</button>
+      </footer>
+    </form>
+  </dialog>
+
   <input type="file" id="file-import" accept="image/png,image/webp,image/gif" hidden>
+  <input type="file" id="file-import-sprite2d" accept="image/png,image/webp,image/gif" hidden>
 </body>
 </html>

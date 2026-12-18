@@ -16,6 +16,9 @@
   --right-w: 330px;
   --bottom-h: 136px;
   --preview-h: 62%;
+  --checker-a: #949aa6;
+  --checker-b: #7d8390;
+  --viewport-bg: #2b303c;
   --radius: 6px;
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
@@ -237,6 +240,44 @@ kbd {
   text-align: center;
   font-family: var(--font-mono);
   color: var(--text);
+}
+
+.onion-alpha-field input[type="range"] {
+  width: 58px;
+}
+
+.onion-alpha-field output {
+  min-width: 34px;
+  font-size: 11px;
+}
+
+.compact-select {
+  padding: 3px 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.compact-select:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.chip-highlight,
+.btn-highlight {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--accent-cyan);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.chip-highlight:hover,
+.btn-highlight:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--accent-cyan);
+  color: #fff;
 }
 
 .chip {
@@ -516,7 +557,7 @@ hr.resizer[data-resize="inspector"] { cursor: row-resize; height: 5px; width: 10
   margin: 0;
   min-height: 0;
   overflow: hidden;
-  background: #101217;
+  background: var(--viewport-bg);
 }
 
 .canvas-viewport canvas,
@@ -675,7 +716,8 @@ body.alt-eyedropper #editor-canvas {
   width: 60px;
   height: 60px;
   image-rendering: pixelated;
-  background: repeating-conic-gradient(#1f232d 0% 25%, #272c38 0% 50%) 50% / 10px 10px;
+  background: repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50% / 10px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
   border-radius: 3px;
 }
 
@@ -840,9 +882,29 @@ body.alt-eyedropper #editor-canvas {
   color: var(--text);
 }
 
-.modal-grid input:disabled {
+.modal-grid input:disabled,
+.modal-grid select:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.modal-grid select {
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text);
+}
+
+.s2d-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.s2d-meta-row .sheet-info-badge {
+  flex: 1;
 }
 
 .modal-presets,

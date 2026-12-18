@@ -1,7 +1,55 @@
 class SpriteStackModel {
   static STORAGE_SHORTCUTS_KEY = "stackstudio_shortcuts_v2";
+  static STORAGE_PREFS_KEY = "stackstudio_prefs_v1";
   static MAX_DIM = 128;
   static MAX_DEPTH = 128;
+
+  static BG_THEMES = {
+    neutral: {
+      label: "Neutro",
+      checkerA: "#949aa6",
+      checkerB: "#7d8390",
+      stageBg: "#2b303c",
+      grid: "rgba(15, 18, 26, 0.22)",
+      gradInner: "#828999",
+      gradOuter: "#525866",
+      compassStroke: "rgba(255, 255, 255, 0.42)",
+      compassArrow: "rgba(255, 255, 255, 0.85)"
+    },
+    light: {
+      label: "Claro",
+      checkerA: "#e2e6ee",
+      checkerB: "#cbd1dc",
+      stageBg: "#444b5c",
+      grid: "rgba(15, 18, 26, 0.18)",
+      gradInner: "#dce1ea",
+      gradOuter: "#aab2c2",
+      compassStroke: "rgba(30, 41, 59, 0.35)",
+      compassArrow: "rgba(37, 99, 235, 0.85)"
+    },
+    dark: {
+      label: "Escuro",
+      checkerA: "#363c4a",
+      checkerB: "#2a2f3b",
+      stageBg: "#161922",
+      grid: "rgba(255, 255, 255, 0.13)",
+      gradInner: "#3a4254",
+      gradOuter: "#1d212b",
+      compassStroke: "rgba(79, 140, 255, 0.38)",
+      compassArrow: "rgba(96, 165, 250, 0.85)"
+    },
+    chroma: {
+      label: "Contraste",
+      checkerA: "#6e5d7f",
+      checkerB: "#584968",
+      stageBg: "#251f2d",
+      grid: "rgba(255, 255, 255, 0.16)",
+      gradInner: "#6a597a",
+      gradOuter: "#3d3249",
+      compassStroke: "rgba(255, 255, 255, 0.4)",
+      compassArrow: "rgba(250, 204, 21, 0.9)"
+    }
+  };
 
   static SHORTCUT_PRESETS = {
     padrao: {
@@ -115,8 +163,12 @@ class SpriteStackModel {
     this.depth = 12;
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
 
-    // Spritesheet PNG original preservado para refatiamento sem perda
+    // Spritesheet PNG ou Sprite 2D comum original preservado para refatiamento sem perda
     this.sourceImage = null;
+    this.sourceSprite2D = null;
+
+    // Preferências visuais persistentes
+    const prefs = this.loadPrefs();
 
     // Estado do editor 2D
     this.axis = "top";
@@ -128,6 +180,8 @@ class SpriteStackModel {
     this.mirrorX = false;
     this.mirrorY = false;
     this.onionSkin = true;
+    this.onionAlpha = prefs.onionAlpha;
+    this.bgTheme = prefs.bgTheme;
     this.showGrid = true;
 
     // Câmera 2D
@@ -327,6 +381,7 @@ class SpriteStackModel {
       axis: this.axis,
       activeSlice: this.activeSlice,
       sourceImage: this.sourceImage,
+      sourceSprite2D: this.sourceSprite2D,
       voxels: new Uint32Array(this.voxels)
     };
   }
@@ -337,6 +392,7 @@ class SpriteStackModel {
     this.depth = snap.depth;
     this.voxels = new Uint32Array(snap.voxels);
     this.sourceImage = snap.sourceImage ?? null;
+    this.sourceSprite2D = snap.sourceSprite2D ?? null;
     if (snap.axis) this.axis = snap.axis;
     if (typeof snap.activeSlice === "number") this.activeSlice = snap.activeSlice;
     this.clampActiveSlice();
@@ -375,6 +431,7 @@ class SpriteStackModel {
     this.depth = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, depth | 0));
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
     this.sourceImage = null;
+    this.sourceSprite2D = null;
     this.axis = "top";
     this.activeSlice = 0;
     this.resetHistory();
@@ -470,6 +527,7 @@ class SpriteStackModel {
     this.depth = total;
     this.voxels = new Uint32Array(w * h * total);
     if (saveAsSource) this.sourceImage = source;
+    this.sourceSprite2D = null;
 
     let frameIdx = 0;
     for (let row = 0; row < rows && frameIdx < total; row++) {
@@ -521,6 +579,204 @@ class SpriteStackModel {
     return {
       w: Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Math.min(imgWidth, 32))),
       h: Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Math.min(imgHeight, 32)))
+    };
+  }
+
+  static detectSpriteScale(data, imgW, minX, maxX, minY, maxY) {
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+    for (const s of [8, 6, 5, 4, 3, 2]) {
+      if (cropW < s * 6 || cropH < s * 6) continue;
+      let checked = 0;
+      let uniform = 0;
+      const stepY = Math.max(s, Math.floor(cropH / 16));
+      const stepX = Math.max(s, Math.floor(cropW / 16));
+      for (let by = minY; by + s - 1 <= maxY; by += stepY) {
+        for (let bx = minX; bx + s - 1 <= maxX; bx += stepX) {
+          checked++;
+          const basePx = data[by * imgW + bx];
+          let same = true;
+          for (let dy = 0; dy < s && same; dy++) {
+            const rowOff = (by + dy) * imgW;
+            for (let dx = 0; dx < s; dx++) {
+              if (data[rowOff + bx + dx] !== basePx) {
+                same = false;
+                break;
+              }
+            }
+          }
+          if (same) uniform++;
+        }
+      }
+      if (checked > 0 && uniform / checked >= 0.96) return s;
+    }
+    if (Math.max(cropW, cropH) > SpriteStackModel.MAX_DIM) {
+      return Math.ceil(Math.max(cropW, cropH) / 64);
+    }
+    return 1;
+  }
+
+  /**
+   * Converte um sprite 2D comum em camadas Sprite Stacking 3D lendo de BAIXO PARA CIMA:
+   * a linha inferior do sprite vira a camada Z = 0 (Base 1) e a superior vira Z = depth - 1 (Topo).
+   */
+  convertSprite2DToStack(
+    source,
+    { profile = "rounded", thickness = 0, layerRepeat = 1, pixelStep = 0, trimAlpha = true, pushHist = true, saveAsSource = true } = {}
+  ) {
+    if (!source || !source.width || !source.height) return null;
+
+    const off = document.createElement("canvas");
+    off.width = source.width;
+    off.height = source.height;
+    const ctx = off.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0);
+    const data = new Uint32Array(ctx.getImageData(0, 0, source.width, source.height).data.buffer);
+
+    let minX = source.width;
+    let maxX = -1;
+    let minY = source.height;
+    let maxY = -1;
+    if (trimAlpha) {
+      for (let y = 0; y < source.height; y++) {
+        const rowOff = y * source.width;
+        for (let x = 0; x < source.width; x++) {
+          const alpha = (data[rowOff + x] >>> 24) & 255;
+          if (alpha > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) {
+      minX = 0;
+      minY = 0;
+      maxX = source.width - 1;
+      maxY = source.height - 1;
+    }
+
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+    const step = pixelStep > 0 ? Math.max(1, pixelStep | 0) : SpriteStackModel.detectSpriteScale(data, source.width, minX, maxX, minY, maxY);
+    const repeat = Math.max(1, Math.min(4, layerRepeat | 0));
+
+    let sampledW = Math.max(1, Math.ceil(cropW / step));
+    let sampledH = Math.max(1, Math.ceil(cropH / step));
+    const maxSampledH = Math.max(1, Math.floor(SpriteStackModel.MAX_DEPTH / repeat));
+
+    let downScale = 1;
+    if (sampledW > SpriteStackModel.MAX_DIM || sampledH > maxSampledH) {
+      downScale = Math.max(sampledW / SpriteStackModel.MAX_DIM, sampledH / maxSampledH);
+      sampledW = Math.max(1, Math.floor(sampledW / downScale));
+      sampledH = Math.max(1, Math.floor(sampledH / downScale));
+    }
+
+    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, sampledW));
+    const padX = Math.floor((w - sampledW) / 2);
+    const autoThickness = Math.max(4, Math.min(24, Math.round(sampledW * 0.55)));
+    const maxT = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, (thickness > 0 ? thickness : autoThickness) | 0));
+    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Math.max(w, maxT)));
+    const d = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, sampledH * repeat));
+
+    this.width = w;
+    this.height = h;
+    this.depth = d;
+    this.voxels = new Uint32Array(w * h * d);
+    if (saveAsSource) this.sourceSprite2D = source;
+    this.sourceImage = null;
+
+    const midY = h / 2;
+    const grid = new Uint32Array(sampledW * sampledH);
+    for (let sy = 0; sy < sampledH; sy++) {
+      const srcY = Math.min(maxY, minY + Math.floor((sy * downScale + 0.5) * step));
+      const rowOff = srcY * source.width;
+      for (let sx = 0; sx < sampledW; sx++) {
+        const srcX = Math.min(maxX, minX + Math.floor((sx * downScale + 0.5) * step));
+        const px = data[rowOff + srcX];
+        const alpha = (px >>> 24) & 255;
+        if (alpha > 20) {
+          grid[sy * sampledW + sx] = ((255 << 24) | (px & 0x00ffffff)) >>> 0;
+        }
+      }
+    }
+
+    const fillSpanY = (x, yCenter, span, col, zStart) => {
+      const half = span / 2;
+      const y0 = Math.max(0, Math.floor(yCenter - half));
+      const y1 = Math.min(h - 1, Math.ceil(yCenter + half) - 1);
+      const startY = Math.min(y0, y1);
+      const endY = Math.max(y0, y1);
+      for (let rep = 0; rep < repeat; rep++) {
+        const z = zStart + rep;
+        if (z < 0 || z >= d) continue;
+        for (let y = startY; y <= endY; y++) {
+          this.setVoxel(x, y, z, col);
+        }
+      }
+    };
+
+    for (let rowFromBottom = 0; rowFromBottom < sampledH; rowFromBottom++) {
+      const sy = sampledH - 1 - rowFromBottom;
+      const rowBase = sy * sampledW;
+      const zStart = rowFromBottom * repeat;
+
+      if (profile === "rounded") {
+        let sx = 0;
+        while (sx < sampledW) {
+          if (!grid[rowBase + sx]) {
+            sx++;
+            continue;
+          }
+          const runStart = sx;
+          while (sx < sampledW && grid[rowBase + sx]) sx++;
+          const runEnd = sx - 1;
+          const runW = runEnd - runStart + 1;
+          const runMaxT = Math.min(maxT, Math.max(1, Math.round(runW * 1.15)));
+
+          for (let ix = runStart; ix <= runEnd; ix++) {
+            const col = grid[rowBase + ix];
+            const t = ((ix - runStart + 0.5) / runW) * 2 - 1;
+            const chord = Math.max(1, Math.round(runMaxT * Math.sqrt(Math.max(0.06, 1 - t * t))));
+            fillSpanY(padX + ix, midY, chord, col, zStart);
+          }
+        }
+      } else {
+        for (let sx = 0; sx < sampledW; sx++) {
+          const col = grid[rowBase + sx];
+          if (!col) continue;
+          let localT = maxT;
+          if (profile === "flat") {
+            localT = 1;
+          } else if (profile === "relief") {
+            const r = col & 255;
+            const g = (col >>> 8) & 255;
+            const b = (col >>> 16) & 255;
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            localT = Math.max(1, Math.round(1 + (maxT - 1) * (0.35 + 0.65 * lum)));
+          }
+          fillSpanY(padX + sx, midY, localT, col, zStart);
+        }
+      }
+    }
+
+    this.axis = "top";
+    this.activeSlice = 0;
+    if (pushHist) this.pushHistory();
+    this.emit("projectChanged");
+    return {
+      srcW: source.width,
+      srcH: source.height,
+      sampledW,
+      sampledH,
+      width: w,
+      height: h,
+      depth: d,
+      detectedStep: step,
+      appliedThickness: maxT
     };
   }
 
@@ -667,6 +923,60 @@ class SpriteStackModel {
     this.emit("previewChanged");
   }
 
+  /* ==================== PREFERÊNCIAS VISUAIS ==================== */
+
+  loadPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SpriteStackModel.STORAGE_PREFS_KEY));
+      if (saved && typeof saved === "object") {
+        const alpha = Number(saved.onionAlpha);
+        const theme = typeof saved.bgTheme === "string" && SpriteStackModel.BG_THEMES[saved.bgTheme]
+          ? saved.bgTheme
+          : "neutral";
+        return {
+          onionAlpha: Number.isFinite(alpha) ? Math.max(0.25, Math.min(0.9, alpha)) : 0.58,
+          bgTheme: theme
+        };
+      }
+    } catch (_) {
+      // Ignora erro de armazenamento local
+    }
+    return { onionAlpha: 0.58, bgTheme: "neutral" };
+  }
+
+  savePrefs() {
+    try {
+      localStorage.setItem(
+        SpriteStackModel.STORAGE_PREFS_KEY,
+        JSON.stringify({ onionAlpha: this.onionAlpha, bgTheme: this.bgTheme })
+      );
+    } catch (_) {
+      // Ignora erro de armazenamento local
+    }
+  }
+
+  setOnionAlpha(alpha) {
+    const clamped = Math.max(0.25, Math.min(0.9, Number(alpha) || 0.58));
+    this.onionAlpha = Math.round(clamped * 100) / 100;
+    this.savePrefs();
+    this.emit("uiChanged");
+  }
+
+  setBgTheme(theme) {
+    if (!SpriteStackModel.BG_THEMES[theme]) return;
+    this.bgTheme = theme;
+    this.savePrefs();
+    this.emit("uiChanged");
+    this.emit("previewChanged");
+  }
+
+  cycleBgTheme() {
+    const keys = Object.keys(SpriteStackModel.BG_THEMES);
+    const idx = keys.indexOf(this.bgTheme);
+    const next = keys[(idx + 1) % keys.length];
+    this.setBgTheme(next);
+  }
+
   /* ==================== ATALHOS ==================== */
 
   loadShortcuts() {
@@ -711,6 +1021,7 @@ class SpriteStackModel {
     this.depth = 12;
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
     this.sourceImage = null;
+    this.sourceSprite2D = null;
 
     const C = {
       tire: SpriteStackModel.hexToUint32("#181a20"),
@@ -776,6 +1087,7 @@ class SpriteStackModel {
     this.depth = 14;
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
     this.sourceImage = null;
+    this.sourceSprite2D = null;
 
     const C = {
       grass: SpriteStackModel.hexToUint32("#52b788"),

@@ -25,6 +25,11 @@ class SpriteStackController {
     this.resizeFallbackSheet = null;
     this.resizeCommitted = false;
 
+    // Controle de prévia ao vivo no conversor Sprite Comum 2D -> 3D
+    this.s2dOriginSnapshot = null;
+    this.s2dImage = null;
+    this.s2dCommitted = false;
+
     this.bindModelEvents();
     this.bindMenuBar();
     this.bindActionsAndControls();
@@ -211,6 +216,19 @@ class SpriteStackController {
       this.model.emit("previewChanged");
     });
 
+    if (d.onionAlpha) {
+      d.onionAlpha.addEventListener("input", () => {
+        if (!this.model.onionSkin) this.model.onionSkin = true;
+        this.model.setOnionAlpha(Number(d.onionAlpha.value) / 100);
+      });
+    }
+
+    if (d.bgThemeSelect) {
+      d.bgThemeSelect.addEventListener("change", () => {
+        this.model.setBgTheme(d.bgThemeSelect.value);
+      });
+    }
+
     // Formulário de Novo Projeto
     document.getElementById("form-new-project").addEventListener("submit", () => {
       const w = Number(d.newWidth.value);
@@ -276,6 +294,127 @@ class SpriteStackController {
       };
       img.src = url;
     });
+
+    // Importação exclusiva de Sprite Comum 2D -> Sprite Stacking 3D (de baixo para cima)
+    if (d.fileImportSprite2D) {
+      d.fileImportSprite2D.addEventListener("change", () => {
+        const file = d.fileImportSprite2D.files[0];
+        if (!file) return;
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          d.fileImportSprite2D.value = "";
+          this.openSprite2DModalWithImage(img);
+        };
+        img.src = url;
+      });
+
+      const s2dInputs = [d.s2dProfile, d.s2dThickness, d.s2dRepeat, d.s2dStep, d.s2dTrim];
+      s2dInputs.forEach((input) => {
+        if (!input) return;
+        input.addEventListener("input", () => this.previewLiveSprite2D());
+        input.addEventListener("change", () => this.previewLiveSprite2D());
+      });
+
+      document.getElementById("form-sprite2d")?.addEventListener("submit", () => {
+        this.previewLiveSprite2D();
+        this.s2dCommitted = true;
+        this.model.pushHistory();
+        this.s2dOriginSnapshot = null;
+        this.s2dImage = null;
+      });
+
+      d.modalSprite2D?.addEventListener("close", () => {
+        if (!this.s2dCommitted && this.s2dOriginSnapshot) {
+          this.model.applySnapshot(this.s2dOriginSnapshot);
+          this.view.autoFitCameras(false);
+        }
+        this.s2dOriginSnapshot = null;
+        this.s2dImage = null;
+        this.s2dCommitted = false;
+      });
+    }
+  }
+
+  openSprite2DModalWithImage(img) {
+    if (!img) return;
+    const d = this.view.dom;
+    const alreadyOpen = d.modalSprite2D.open;
+    if (!alreadyOpen) {
+      this.s2dOriginSnapshot = this.model.createSnapshot();
+      this.s2dCommitted = false;
+    }
+    this.s2dImage = img;
+
+    // Detecta automaticamente escala do pixel art e dimensões sugeridas
+    const off = document.createElement("canvas");
+    off.width = img.width;
+    off.height = img.height;
+    const ctx = off.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+    const data = new Uint32Array(ctx.getImageData(0, 0, img.width, img.height).data.buffer);
+    let minX = img.width, maxX = -1, minY = img.height, maxY = -1;
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0; x < img.width; x++) {
+        if (((data[y * img.width + x] >>> 24) & 255) > 20) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX) { minX = 0; minY = 0; maxX = img.width - 1; maxY = img.height - 1; }
+    const detectedStep = SpriteStackModel.detectSpriteScale(data, img.width, minX, maxX, minY, maxY);
+    const sampledW = Math.max(1, Math.ceil((maxX - minX + 1) / detectedStep));
+    const suggestedThick = Math.max(4, Math.min(24, Math.round(sampledW * 0.55)));
+
+    const stepOpt = Array.from(d.s2dStep.options).find((o) => Number(o.value) === detectedStep);
+    if (!stepOpt && detectedStep > 1) {
+      const opt = document.createElement("option");
+      opt.value = String(detectedStep);
+      opt.textContent = `${detectedStep}px (Auto)`;
+      d.s2dStep.appendChild(opt);
+    }
+    d.s2dStep.value = String(detectedStep);
+    d.s2dProfile.value = "rounded";
+    d.s2dThickness.value = suggestedThick;
+    d.s2dRepeat.value = "1";
+    d.s2dTrim.checked = true;
+
+    this.model.setCamera3D({ angle3D: 0.45, pitch3D: 0.58 });
+    this.previewLiveSprite2D();
+    if (!alreadyOpen) d.modalSprite2D.showModal();
+  }
+
+  previewLiveSprite2D() {
+    if (!this.s2dImage || !this.s2dOriginSnapshot) return;
+    const d = this.view.dom;
+    const profile = d.s2dProfile.value || "rounded";
+    const isFlat = profile === "flat";
+    d.s2dThickness.disabled = isFlat;
+
+    const thickness = isFlat ? 1 : Math.max(1, Math.min(64, Number(d.s2dThickness.value) || 8));
+    const layerRepeat = Math.max(1, Math.min(3, Number(d.s2dRepeat.value) || 1));
+    const pixelStep = Math.max(1, Number(d.s2dStep.value) || 1);
+    const trimAlpha = Boolean(d.s2dTrim.checked);
+
+    const res = this.model.convertSprite2DToStack(this.s2dImage, {
+      profile,
+      thickness,
+      layerRepeat,
+      pixelStep,
+      trimAlpha,
+      pushHist: false,
+      saveAsSource: true
+    });
+
+    if (res) {
+      d.s2dInfo.textContent = `Sprite ${res.srcW}×${res.srcH}px → ${res.width}×${res.height}×${res.depth} (${res.depth} camadas Base→Topo)`;
+    }
+    this.view.autoFitCameras(false);
   }
 
   openResizeModal(forceReslice = false) {
@@ -406,6 +545,26 @@ class SpriteStackController {
         this.importFromNewModal = true;
         d.modalNew.close();
         d.fileImport.click();
+        break;
+      case "importSprite2D":
+        d.fileImportSprite2D.click();
+        break;
+      case "importSprite2DAndClose":
+        d.modalNew.close();
+        d.fileImportSprite2D.click();
+        break;
+      case "pickAnotherSprite2D":
+        d.fileImportSprite2D.click();
+        break;
+      case "openSprite2DAction":
+        if (m.sourceSprite2D) {
+          this.openSprite2DModalWithImage(m.sourceSprite2D);
+        } else {
+          d.fileImportSprite2D.click();
+        }
+        break;
+      case "cycleBgTheme":
+        m.cycleBgTheme();
         break;
       case "exportPng":
         this.downloadHorizontalStrip();

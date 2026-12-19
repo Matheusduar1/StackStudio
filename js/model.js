@@ -197,6 +197,7 @@ class SpriteStackModel {
     this.pan3DX = 0;
     this.pan3DY = 0;
     this.shading3D = true;
+    this.showSliceGuide3D = prefs.showSliceGuide3D;
     this.autoRotate3D = false;
 
     // Paleta e histórico
@@ -1065,6 +1066,102 @@ class SpriteStackModel {
     this.emit("projectChanged");
   }
 
+  /**
+   * Gira 90° (horário "cw" ou anti-horário "ccw") apenas a camada ativa ou todas as camadas
+   * do eixo atual. Ao girar todas em volumes não quadrados, troca largura/altura sem cortar pixels.
+   */
+  rotateSlices(direction = "cw", { scope = "current", axis = this.axis } = {}) {
+    const dir = direction === "ccw" ? "ccw" : "cw";
+    const { sliceW, sliceH, sliceCount } = this.getAxisMetrics(axis);
+
+    if (scope === "all") {
+      const planes = [];
+      for (let s = 0; s < sliceCount; s++) {
+        const buf = new Uint32Array(sliceW * sliceH);
+        for (let v = 0; v < sliceH; v++) {
+          for (let u = 0; u < sliceW; u++) {
+            buf[v * sliceW + u] = this.getPixel2D(u, v, s, axis);
+          }
+        }
+        planes.push(buf);
+      }
+
+      const newSliceW = sliceH;
+      const newSliceH = sliceW;
+      const resized = newSliceW !== sliceW || newSliceH !== sliceH;
+
+      if (axis === "top") {
+        this.width = newSliceW;
+        this.height = newSliceH;
+      } else if (axis === "front" || axis === "back") {
+        this.width = newSliceW;
+        this.depth = newSliceH;
+      } else {
+        this.height = newSliceW;
+        this.depth = newSliceH;
+      }
+
+      this.voxels = new Uint32Array(this.width * this.height * this.depth);
+      for (let s = 0; s < sliceCount; s++) {
+        const buf = planes[s];
+        for (let v = 0; v < sliceH; v++) {
+          for (let u = 0; u < sliceW; u++) {
+            const val = buf[v * sliceW + u];
+            if (!val) continue;
+            const nu = dir === "cw" ? sliceH - 1 - v : v;
+            const nv = dir === "cw" ? u : sliceW - 1 - u;
+            const { x, y, z } = this.map2DTo3D(nu, nv, s, axis);
+            this.setVoxel(x, y, z, val);
+          }
+        }
+      }
+
+      this.clampActiveSlice();
+      this.pushHistory();
+      this.emit("projectChanged");
+      return { rotated: sliceCount, resized };
+    }
+
+    // Camada única: gira em torno do centro (1-para-1, sem buracos) mantendo dimensões do volume
+    const s = this.activeSlice;
+    const buf = new Uint32Array(sliceW * sliceH);
+    let hasPixels = false;
+    for (let v = 0; v < sliceH; v++) {
+      for (let u = 0; u < sliceW; u++) {
+        const val = this.getPixel2D(u, v, s, axis);
+        buf[v * sliceW + u] = val;
+        if (val) hasPixels = true;
+      }
+    }
+    if (!hasPixels) return { rotated: 0, resized: false };
+
+    const ox = Math.floor((sliceW - sliceH) / 2);
+    const oy = Math.floor((sliceH - sliceW) / 2);
+
+    for (let v = 0; v < sliceH; v++) {
+      for (let u = 0; u < sliceW; u++) {
+        const { x, y, z } = this.map2DTo3D(u, v, s, axis);
+        this.setVoxel(x, y, z, 0);
+      }
+    }
+
+    for (let v = 0; v < sliceH; v++) {
+      for (let u = 0; u < sliceW; u++) {
+        const val = buf[v * sliceW + u];
+        if (!val) continue;
+        const nu = (dir === "cw" ? sliceH - 1 - v : v) + ox;
+        const nv = (dir === "cw" ? u : sliceW - 1 - u) + oy;
+        if (nu < 0 || nu >= sliceW || nv < 0 || nv >= sliceH) continue;
+        const { x, y, z } = this.map2DTo3D(nu, nv, s, axis);
+        this.setVoxel(x, y, z, val);
+      }
+    }
+
+    this.pushHistory();
+    this.emit("voxelsChanged");
+    return { rotated: 1, resized: false };
+  }
+
   clearCurrentSlice() {
     const { sliceW, sliceH } = this.getAxisMetrics();
     for (let v = 0; v < sliceH; v++) {
@@ -1126,7 +1223,10 @@ class SpriteStackModel {
   toggleFlag(prop) {
     this[prop] = !this[prop];
     this.emit("uiChanged");
-    if (prop === "shading3D") this.emit("previewChanged");
+    if (prop === "shading3D" || prop === "showSliceGuide3D") {
+      if (prop === "showSliceGuide3D") this.savePrefs();
+      this.emit("previewChanged");
+    }
   }
 
   setCamera3D(patch) {
@@ -1146,24 +1246,36 @@ class SpriteStackModel {
           : "neutral";
         return {
           onionAlpha: Number.isFinite(alpha) ? Math.max(0.25, Math.min(0.9, alpha)) : 0.58,
-          bgTheme: theme
+          bgTheme: theme,
+          showSliceGuide3D: typeof saved.showSliceGuide3D === "boolean" ? saved.showSliceGuide3D : true
         };
       }
     } catch (_) {
       // Ignora erro de armazenamento local
     }
-    return { onionAlpha: 0.58, bgTheme: "neutral" };
+    return { onionAlpha: 0.58, bgTheme: "neutral", showSliceGuide3D: true };
   }
 
   savePrefs() {
     try {
       localStorage.setItem(
         SpriteStackModel.STORAGE_PREFS_KEY,
-        JSON.stringify({ onionAlpha: this.onionAlpha, bgTheme: this.bgTheme })
+        JSON.stringify({
+          onionAlpha: this.onionAlpha,
+          bgTheme: this.bgTheme,
+          showSliceGuide3D: this.showSliceGuide3D
+        })
       );
     } catch (_) {
       // Ignora erro de armazenamento local
     }
+  }
+
+  setShowSliceGuide3D(enabled) {
+    this.showSliceGuide3D = Boolean(enabled);
+    this.savePrefs();
+    this.emit("uiChanged");
+    this.emit("previewChanged");
   }
 
   setOnionAlpha(alpha) {

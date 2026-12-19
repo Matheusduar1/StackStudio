@@ -435,9 +435,17 @@ hr.resizer[data-resize="inspector"] { cursor: row-resize; height: 5px; width: 10
   display: grid;
   place-items: center;
   font-size: 17px;
+  color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+.tool-btn svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
 }
 
 .tool-btn:hover {
@@ -529,6 +537,18 @@ hr.resizer[data-resize="inspector"] { cursor: row-resize; height: 5px; width: 10
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.inline-actions .compact-select {
+  padding: 2px 5px;
+  font-size: 11px;
+}
+
+.action-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--border-strong);
 }
 
 .badge {
@@ -638,6 +658,16 @@ body.alt-eyedropper #editor-canvas {
   text-align: right;
   font: 11px var(--font-mono);
   color: var(--text);
+}
+
+.checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .checkbox-row {

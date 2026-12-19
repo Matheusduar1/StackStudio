@@ -52,6 +52,7 @@ Em vez de trabalhar com camadas 2D desconexas, o editor utiliza um **volume 3D u
 - **Painéis Totalmente Redimensionáveis**: arraste os divisores verticais e horizontais para adaptar a área de trabalho; clique duplo em qualquer divisor para restaurar o padrão.
 - **Atalhos 100% Customizáveis**: remapeie qualquer tecla pelo modal de atalhos com salvamento automático em `localStorage`, além de presets prontos (**Padrão**, **Estilo Aseprite** e **Estilo Photoshop**).
 - **Importação e Exportação Pixel-Perfect**: exporte ou importe tiras horizontais em **PNG** sem anti-aliasing, prontas para uso imediato em game engines.
+- **Spritesheets em Grade (várias linhas)**: ao importar, o tamanho de cada quadro é detectado automaticamente pelo conteúdo da imagem e as linhas são lidas como continuação umas das outras (`1 2 3 4 5` / `6 7 8 9 10` → camadas `Z 1..10`). Quadros vazios no fim da última linha são ignorados e o botão **🔍 Detectar grade automaticamente** no modal *Refatiar* refaz a detecção a qualquer momento.
 
 ---
 

@@ -499,21 +499,28 @@ class SpriteStackModel {
     return true;
   }
 
-  /**
-   * Lê um spritesheet (PNG importado ou tira atual) de CIMA PARA BAIXO e da ESQUERDA PARA A DIREITA,
-   * reconstruindo todas as fatias Z (Base → Topo) e atualizando automaticamente o 3D.
-   */
-  sliceFromImage(source, sliceW, sliceH, { reverseZ = false, pushHist = true, saveAsSource = false } = {}) {
-    if (!source || !source.width || !source.height) return null;
+  /* ==================== LEITURA DE SPRITESHEET (GRADE MULTI-LINHA) ==================== */
 
-    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, sliceW | 0));
-    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, sliceH | 0));
+  static ALPHA_THRESHOLD = 20;
+  static PIXEL_CACHE = new WeakMap();
 
-    const cols = Math.max(1, Math.floor(source.width / w));
-    const rows = Math.max(1, Math.floor(source.height / h));
-    const total = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, cols * rows));
+  static clampSliceDim(value) {
+    return Math.max(4, Math.min(SpriteStackModel.MAX_DIM, value | 0));
+  }
 
-    // Extrai pixels 1:1 do spritesheet inteiro sem escalar nem distorcer
+  static isOpaque(px) {
+    return ((px >>> 24) & 255) > SpriteStackModel.ALPHA_THRESHOLD;
+  }
+
+  static toOpaqueColor(px) {
+    return ((255 << 24) | (px & 0x00ffffff)) >>> 0;
+  }
+
+  /** Extrai os pixels 1:1 (sem suavização) de uma imagem/canvas como Uint32 (ABGR little-endian). */
+  static readImagePixels(source) {
+    const cached = SpriteStackModel.PIXEL_CACHE.get(source);
+    if (cached && cached.width === source.width && cached.height === source.height) return cached.data;
+
     const off = document.createElement("canvas");
     off.width = source.width;
     off.height = source.height;
@@ -521,6 +528,74 @@ class SpriteStackModel {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(source, 0, 0);
     const data = new Uint32Array(ctx.getImageData(0, 0, source.width, source.height).data.buffer);
+    SpriteStackModel.PIXEL_CACHE.set(source, { width: source.width, height: source.height, data });
+    return data;
+  }
+
+  static isFrameEmpty(data, imgW, imgH, x0, y0, w, h) {
+    const x1 = Math.min(imgW, x0 + w);
+    const y1 = Math.min(imgH, y0 + h);
+    for (let y = y0; y < y1; y++) {
+      const rowOff = y * imgW;
+      for (let x = x0; x < x1; x++) {
+        if (SpriteStackModel.isOpaque(data[rowOff + x])) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Ordem de leitura do spritesheet: cada linha é lida da ESQUERDA PARA A DIREITA e a linha de baixo
+   * CONTINUA a sequência da linha de cima (como texto). Ex.: uma grade 5 × 2
+   *     1  2  3  4  5
+   *     6  7  8  9 10
+   * vira as camadas Z 1 → 10 (Base → Topo). Quadros vazios no fim da última linha são descartados.
+   */
+  static computeSheetLayout(data, imgW, imgH, frameW, frameH) {
+    const w = SpriteStackModel.clampSliceDim(frameW);
+    const h = SpriteStackModel.clampSliceDim(frameH);
+    const cols = Math.max(1, Math.floor(imgW / w));
+    const rows = Math.max(1, Math.floor(imgH / h));
+
+    const frames = [];
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const x = col * w;
+        const y = row * h;
+        frames.push({ row, col, x, y, empty: SpriteStackModel.isFrameEmpty(data, imgW, imgH, x, y, w, h) });
+      }
+    }
+
+    // Em grades com várias linhas, remove apenas as células vazias que sobram no fim da última linha
+    // (linha incompleta). Tiras de uma linha só e camadas vazias intermediárias são preservadas.
+    let used = frames.length;
+    if (rows > 1) {
+      const lastRowStart = (rows - 1) * cols;
+      while (used > lastRowStart && frames[used - 1].empty) used--;
+    }
+    const truncated = used > SpriteStackModel.MAX_DEPTH;
+    const ordered = frames.slice(0, Math.min(used, SpriteStackModel.MAX_DEPTH));
+
+    return { w, h, cols, rows, gridCells: cols * rows, frames: ordered, total: ordered.length, truncated };
+  }
+
+  static getSheetLayout(source, frameW, frameH) {
+    if (!source || !source.width || !source.height) return null;
+    const data = SpriteStackModel.readImagePixels(source);
+    return SpriteStackModel.computeSheetLayout(data, source.width, source.height, frameW, frameH);
+  }
+
+  /**
+   * Lê um spritesheet (PNG importado ou tira atual) linha a linha (Esq → Dir, Cima → Baixo),
+   * tratando cada nova linha como continuação da anterior e reconstruindo as fatias Z (Base → Topo).
+   */
+  sliceFromImage(source, sliceW, sliceH, { reverseZ = false, pushHist = true, saveAsSource = false } = {}) {
+    if (!source || !source.width || !source.height) return null;
+
+    const data = SpriteStackModel.readImagePixels(source);
+    const layout = SpriteStackModel.computeSheetLayout(data, source.width, source.height, sliceW, sliceH);
+    const { w, h, frames } = layout;
+    const total = Math.max(1, frames.length);
 
     this.width = w;
     this.height = h;
@@ -529,38 +604,180 @@ class SpriteStackModel {
     if (saveAsSource) this.sourceImage = source;
     this.sourceSprite2D = null;
 
-    let frameIdx = 0;
-    for (let row = 0; row < rows && frameIdx < total; row++) {
-      for (let col = 0; col < cols && frameIdx < total; col++) {
-        const z = reverseZ ? total - 1 - frameIdx : frameIdx;
-        const startX = col * w;
-        const startY = row * h;
-
-        for (let y = 0; y < h; y++) {
-          const srcY = startY + y;
-          if (srcY >= source.height) break;
-          const rowOffset = srcY * source.width;
-          for (let x = 0; x < w; x++) {
-            const srcX = startX + x;
-            if (srcX >= source.width) break;
-            const px = data[rowOffset + srcX];
-            const alpha = (px >>> 24) & 255;
-            if (alpha > 20) {
-              this.setVoxel(x, y, z, ((255 << 24) | (px & 0x00ffffff)) >>> 0);
-            }
-          }
-        }
-        frameIdx++;
-      }
-    }
+    frames.forEach((frame, order) => {
+      const z = reverseZ ? total - 1 - order : order;
+      this.blitFrameToLayer(data, source.width, source.height, frame.x, frame.y, z);
+    });
 
     this.axis = "top";
     this.activeSlice = 0;
     if (pushHist) this.pushHistory();
     this.emit("projectChanged");
-    return { cols, rows, total, srcW: source.width, srcH: source.height };
+    return {
+      cols: layout.cols,
+      rows: layout.rows,
+      total,
+      gridCells: layout.gridCells,
+      truncated: layout.truncated,
+      srcW: source.width,
+      srcH: source.height
+    };
   }
 
+  /** Copia um quadro (x0, y0, width × height) do spritesheet para a camada Z informada. */
+  blitFrameToLayer(data, imgW, imgH, x0, y0, z) {
+    const planeOffset = z * this.width * this.height;
+    for (let y = 0; y < this.height; y++) {
+      const srcY = y0 + y;
+      if (srcY >= imgH) break;
+      const rowOffset = srcY * imgW;
+      for (let x = 0; x < this.width; x++) {
+        const srcX = x0 + x;
+        if (srcX >= imgW) break;
+        const px = data[rowOffset + srcX];
+        if (SpriteStackModel.isOpaque(px)) {
+          this.voxels[planeOffset + y * this.width + x] = SpriteStackModel.toOpaqueColor(px);
+        }
+      }
+    }
+  }
+
+  /**
+   * Detecta automaticamente o tamanho de cada quadro de um spritesheet (tira única OU grade com várias linhas)
+   * analisando o conteúdo da imagem:
+   *  - "costuras": bordas de quadro corretas quase não têm pixels encostando de um quadro no outro;
+   *  - "periodicidade": quadros vizinhos de um sprite stack são parecidos entre si;
+   *  - quadros quadrados recebem leve preferência quando não há evidência contrária.
+   */
+  static detectSheetGrid(source) {
+    if (!source || !source.width || !source.height) return null;
+    const imgW = source.width;
+    const imgH = source.height;
+    const data = SpriteStackModel.readImagePixels(source);
+
+    const divisors = (n) => {
+      const out = [];
+      for (let d = 4; d <= Math.min(n, SpriteStackModel.MAX_DIM); d++) {
+        if (n % d === 0) out.push(d);
+      }
+      return out;
+    };
+
+    const widths = divisors(imgW);
+    const heights = divisors(imgH);
+    if (!widths.length || !heights.length) {
+      const guess = SpriteStackModel.guessSliceDimensions(imgW, imgH);
+      return SpriteStackModel.computeSheetLayout(data, imgW, imgH, guess.w, guess.h);
+    }
+
+    const scoresX = SpriteStackModel.scoreAxisPeriods(data, imgW, imgH, "x", widths);
+    const scoresY = SpriteStackModel.scoreAxisPeriods(data, imgW, imgH, "y", heights);
+    const SQUARE_BONUS = 0.15;
+    const TIE_TOLERANCE = 0.03;
+
+    const candidates = [];
+    for (const w of scoresX.keys()) {
+      for (const h of scoresY.keys()) {
+        const cells = (imgW / w) * (imgH / h);
+        if (cells > SpriteStackModel.MAX_DEPTH) continue;
+        const score = scoresX.get(w) + scoresY.get(h) + (w === h ? SQUARE_BONUS : 0);
+        candidates.push({ w, h, score, cells });
+      }
+    }
+
+    if (!candidates.length) {
+      const guess = SpriteStackModel.guessSliceDimensions(imgW, imgH);
+      return SpriteStackModel.computeSheetLayout(data, imgW, imgH, guess.w, guess.h);
+    }
+
+    // Em empate técnico, prefere a grade com mais quadros (período fundamental, sem juntar quadros vizinhos)
+    const topScore = Math.max(...candidates.map((c) => c.score));
+    const best = candidates
+      .filter((c) => c.score >= topScore - TIE_TOLERANCE)
+      .sort((a, b) => b.cells - a.cells || b.score - a.score)[0];
+    return SpriteStackModel.computeSheetLayout(data, imgW, imgH, best.w, best.h);
+  }
+
+  /**
+   * Pontua cada tamanho de quadro candidato em um eixo ("x" = colunas, "y" = linhas) entre 0 e 1.
+   * O tamanho igual à imagem inteira (1 único quadro no eixo) recebe pontuação neutra.
+   * Múltiplos de um período bom (ex.: 64 quando 32 já encaixa) são descartados para não juntar quadros.
+   */
+  static scoreAxisPeriods(data, imgW, imgH, axis, candidates) {
+    const NEUTRAL = 0.5;
+    const isX = axis === "x";
+    const len = isX ? imgW : imgH;      // eixo analisado
+    const across = isX ? imgH : imgW;   // eixo perpendicular
+    const strideAlong = isX ? 1 : imgW;
+    const strideAcross = isX ? imgW : 1;
+
+    // Amostragem do eixo perpendicular em imagens muito grandes
+    const sampleStep = Math.max(1, Math.floor((imgW * imgH) / 1500000));
+
+    // Continuidade entre a posição i-1 e i (dois pixels opacos da mesma cor encostados) para medir costuras:
+    // na borda real entre dois quadros ela cai (margem transparente ou troca de conteúdo).
+    const adjacency = new Float64Array(len);
+    let adjacencySum = 0;
+    for (let i = 1; i < len; i++) {
+      let count = 0;
+      for (let j = 0; j < across; j += sampleStep) {
+        const base = j * strideAcross;
+        const a = data[base + (i - 1) * strideAlong];
+        const b = data[base + i * strideAlong];
+        if (!SpriteStackModel.isOpaque(a) || !SpriteStackModel.isOpaque(b)) continue;
+        count += (a & 0x00ffffff) === (b & 0x00ffffff) ? 1 : 0.5;
+      }
+      adjacency[i] = count;
+      adjacencySum += count;
+    }
+    const baseline = len > 1 ? adjacencySum / (len - 1) : 0;
+
+    const raw = new Map();
+    for (const p of candidates) {
+      if (p >= len) {
+        raw.set(p, NEUTRAL);
+        continue;
+      }
+
+      // 1) Qualidade das costuras: bordas reais de quadro raramente têm pixels encostados dos dois lados
+      const seams = len / p - 1;
+      let crossing = 0;
+      for (let b = p; b < len; b += p) crossing += adjacency[b];
+      const seamRate = baseline > 0 ? (crossing / seams) / baseline : 0;
+      const seamQuality = Math.max(0, Math.min(1, 1 - seamRate));
+
+      // 2) Periodicidade: compara cada pixel com o pixel equivalente do quadro seguinte
+      let match = 0;
+      let union = 0;
+      for (let j = 0; j < across; j += sampleStep) {
+        const base = j * strideAcross;
+        for (let i = 0; i + p < len; i++) {
+          const a = data[base + i * strideAlong];
+          const b = data[base + (i + p) * strideAlong];
+          const oa = SpriteStackModel.isOpaque(a);
+          const ob = SpriteStackModel.isOpaque(b);
+          if (!oa && !ob) continue;
+          union++;
+          if (oa && ob) match += (a & 0x00ffffff) === (b & 0x00ffffff) ? 1 : 0.5;
+        }
+      }
+      const similarity = union > 0 ? match / union : 0;
+
+      raw.set(p, 0.5 * seamQuality + 0.5 * similarity);
+    }
+
+    // Remove múltiplos redundantes de um período menor e já confiável (mantém sempre o tamanho total)
+    const result = new Map();
+    for (const [p, score] of raw) {
+      const redundant =
+        p < len &&
+        candidates.some((d) => d < p && p % d === 0 && d < len && raw.get(d) >= Math.max(0.6, score - 0.1));
+      if (!redundant) result.set(p, score);
+    }
+    return result;
+  }
+
+  /** Palpite simples apenas pelas dimensões (usado como reserva quando a análise de conteúdo não se aplica). */
   static guessSliceDimensions(imgWidth, imgHeight) {
     // 1. Tira horizontal clássica (1 linha de quadros quadrados)
     if (imgHeight >= 4 && imgHeight <= SpriteStackModel.MAX_DIM && imgWidth >= imgHeight && imgWidth % imgHeight === 0) {
@@ -626,13 +843,7 @@ class SpriteStackModel {
   ) {
     if (!source || !source.width || !source.height) return null;
 
-    const off = document.createElement("canvas");
-    off.width = source.width;
-    off.height = source.height;
-    const ctx = off.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(source, 0, 0);
-    const data = new Uint32Array(ctx.getImageData(0, 0, source.width, source.height).data.buffer);
+    const data = SpriteStackModel.readImagePixels(source);
 
     let minX = source.width;
     let maxX = -1;

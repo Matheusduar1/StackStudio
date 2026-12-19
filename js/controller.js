@@ -482,8 +482,8 @@ class SpriteStackController {
 
     this.updateResizeModalControls();
 
-    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
-    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeHeight.value) || 16));
+    const w = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
+    const h = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeHeight.value) || 16));
     const z = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, Number(d.resizeDepth.value) || 1));
 
     // Parte sempre do snapshot original para evitar distorção cumulativa durante os testes ao vivo

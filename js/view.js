@@ -30,6 +30,7 @@ class SpriteStackView {
       ctrlPitch: document.getElementById("ctrl-pitch"),
       outPitch: document.getElementById("out-pitch"),
       ctrlShading: document.getElementById("ctrl-shading"),
+      ctrlCubeMode: document.getElementById("ctrl-cube-mode"),
       ctrlSliceGuide: document.getElementById("ctrl-slice-guide"),
       rotateScope: document.getElementById("rotate-scope"),
       btnStripMode: document.getElementById("btn-strip-mode"),
@@ -129,7 +130,8 @@ class SpriteStackView {
     const rect = this.dom.previewViewport.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       const diag = Math.hypot(m.width, m.height);
-      const stackUnitH = Math.max(0, m.depth - 1) * (m.spacing3D / 5.5);
+      const layerHFactor = m.cubeMode3D ? Math.max(0.25, m.spacing3D * 0.52) : m.spacing3D / 5.5;
+      const stackUnitH = (m.cubeMode3D ? m.depth : Math.max(0, m.depth - 1)) * layerHFactor;
       const fitW = (rect.width * 0.66) / Math.max(1, diag);
       const fitH = (rect.height * 0.72) / Math.max(1, diag * m.pitch3D + stackUnitH);
       m.zoom3D = Math.max(1.2, Math.min(24, Math.min(fitW, fitH)));
@@ -175,6 +177,7 @@ class SpriteStackView {
     this.dom.ctrlPitch.value = m.pitch3D;
     this.dom.outPitch.textContent = `${Math.round(m.pitch3D * 100)}%`;
     this.dom.ctrlShading.checked = m.shading3D;
+    if (this.dom.ctrlCubeMode) this.dom.ctrlCubeMode.checked = m.cubeMode3D;
     if (this.dom.ctrlSliceGuide) this.dom.ctrlSliceGuide.checked = m.showSliceGuide3D;
 
     this.dom.btnStripMode.classList.toggle("active", m.stripMode);
@@ -619,7 +622,7 @@ class SpriteStackView {
   /* ==================== RENDERIZAÇÃO 3D (SPRITE STACKING 360°) ==================== */
 
   render3D() {
-    if (this.cacheDirty) this.rebuildSliceCache();
+    if (this.cacheDirty || this.sliceCache.length !== this.model.depth) this.rebuildSliceCache();
 
     const ctx = this.ctx3D;
     const canvas = this.dom.previewCanvas;
@@ -638,8 +641,11 @@ class SpriteStackView {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const scale = m.zoom3D * dpr;
-    const stepY = m.spacing3D * (scale / 5.5);
-    const totalStackH = Math.max(0, m.depth - 1) * stepY;
+    const useCubeMode = m.cubeMode3D && (m.width * m.height * m.depth <= 250000);
+    const stepY = useCubeMode
+      ? scale * Math.max(0.25, m.spacing3D * 0.52)
+      : m.spacing3D * (scale / 5.5);
+    const totalStackH = (useCubeMode ? m.depth : Math.max(0, m.depth - 1)) * stepY;
     // Centraliza o bloco 3D exatamente no eixo vertical do visualizador
     const baseY = cy + totalStackH * 0.5;
     const drawW = m.width * scale;
@@ -647,7 +653,7 @@ class SpriteStackView {
 
     // Plataforma / Bússola de base para orientar os 5 eixos
     ctx.save();
-    ctx.translate(cx, baseY + stepY * 0.5);
+    ctx.translate(cx, useCubeMode ? baseY : baseY + stepY * 0.5);
     ctx.scale(1, m.pitch3D);
     ctx.rotate(m.angle3D);
     ctx.strokeStyle = theme.compassStroke;
@@ -664,42 +670,42 @@ class SpriteStackView {
     ctx.fill();
     ctx.restore();
 
-    // Empilhamento das fatias (Base -> Topo) com sub-passos para volume sólido
-    const subPasses = Math.max(1, Math.min(4, Math.ceil(stepY / dpr)));
     const guideRgb = m.bgTheme === "light" ? "2, 132, 199" : "56, 189, 248";
-    const sliceCenterOffset = 0.5 * ((subPasses - 1) / subPasses);
 
-    ctx.imageSmoothingEnabled = false;
-    for (let z = 0; z < m.depth; z++) {
-      const source = m.shading3D ? this.sliceCache[z].shaded : this.sliceCache[z].raw;
-      for (let p = 0; p < subPasses; p++) {
-        const yPos = baseY - (z + p / subPasses) * stepY;
-        ctx.save();
-        ctx.translate(cx, yPos);
-        ctx.scale(1, m.pitch3D);
-        ctx.rotate(m.angle3D);
-        ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
-        ctx.restore();
+    if (useCubeMode) {
+      this.renderVoxelsAsCubes(ctx, cx, baseY, scale, stepY, dpr, guideRgb);
+    } else {
+      // Empilhamento clássico das fatias (Base -> Topo) com sub-passos para volume sólido
+      const subPasses = Math.max(1, Math.min(4, Math.ceil(stepY / dpr)));
+      const sliceCenterOffset = 0.5 * ((subPasses - 1) / subPasses);
+
+      ctx.imageSmoothingEnabled = false;
+      for (let z = 0; z < m.depth; z++) {
+        const source = m.shading3D ? this.sliceCache[z].shaded : this.sliceCache[z].raw;
+        for (let p = 0; p < subPasses; p++) {
+          const yPos = baseY - (z + p / subPasses) * stepY;
+          ctx.save();
+          ctx.translate(cx, yPos);
+          ctx.scale(1, m.pitch3D);
+          ctx.rotate(m.angle3D);
+          ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        }
+
+        if (m.showSliceGuide3D && m.axis === "top" && z === m.activeSlice) {
+          ctx.save();
+          ctx.translate(cx, baseY - (z + sliceCenterOffset) * stepY);
+          ctx.scale(1, m.pitch3D);
+          ctx.rotate(m.angle3D);
+          ctx.fillStyle = `rgba(${guideRgb}, 0.14)`;
+          ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+        }
       }
 
-      // Preenchimento sutil na própria ordem Z para dar noção de profundidade da camada ativa
-      if (m.showSliceGuide3D && m.axis === "top" && z === m.activeSlice) {
-        ctx.save();
-        ctx.translate(cx, baseY - (z + sliceCenterOffset) * stepY);
-        ctx.scale(1, m.pitch3D);
-        ctx.rotate(m.angle3D);
-        ctx.fillStyle = `rgba(${guideRgb}, 0.14)`;
-        ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
-        ctx.strokeStyle = `rgba(${guideRgb}, 0.42)`;
-        ctx.lineWidth = 1 * dpr;
-        ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
-        ctx.restore();
+      if (m.showSliceGuide3D) {
+        this.drawActiveSliceBox3D(ctx, cx, baseY, scale, stepY, dpr, guideRgb, { backOnly: false, fillFaces: true });
       }
-    }
-
-    // Linha/plano semitransparente da camada selecionada (sempre visível por cima do modelo)
-    if (m.showSliceGuide3D) {
-      this.drawActiveSliceGuide3D(ctx, cx, baseY, scale, stepY, drawW, drawH, dpr, subPasses, guideRgb);
     }
 
     // Indicador discreto do ângulo em graus com contraste garantido
@@ -709,6 +715,151 @@ class SpriteStackView {
     ctx.fillStyle = "rgba(240, 243, 250, 0.92)";
     ctx.font = `600 ${11 * dpr}px ui-monospace, monospace`;
     ctx.fillText(`${deg}°`, 10 * dpr, 17 * dpr);
+  }
+
+  /** Renderiza o volume como cubos 3D ortográficos (com culling de faces e ordem exata do pintor). */
+  renderVoxelsAsCubes(ctx, cx, baseY, scale, stepY, dpr, guideRgb) {
+    const m = this.model;
+    const w = m.width;
+    const h = m.height;
+    const d = m.depth;
+    const planeSize = w * h;
+    const voxels = m.voxels;
+
+    const cos = Math.cos(m.angle3D);
+    const sin = Math.sin(m.angle3D);
+    const pitch = m.pitch3D;
+
+    const ux = cos * scale;
+    const uy = sin * scale * pitch;
+    const vx = -sin * scale;
+    const vy = cos * scale * pitch;
+    const wz = -stepY;
+
+    const halfW = w / 2;
+    const halfH = h / 2;
+
+    const showXPos = sin >= 0;
+    const showYPos = cos >= 0;
+    const xStart = showXPos ? 0 : w - 1;
+    const xEnd = showXPos ? w : -1;
+    const xStep = showXPos ? 1 : -1;
+    const yStart = showYPos ? 0 : h - 1;
+    const yEnd = showYPos ? h : -1;
+    const yStep = showYPos ? 1 : -1;
+
+    const drawEdges = scale >= 3.2 * dpr;
+    ctx.lineWidth = Math.max(0.55, 0.65 * dpr);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(10, 12, 18, 0.30)";
+
+    // Desenha arestas traseiras do retângulo da camada ativa por trás dos voxels
+    if (m.showSliceGuide3D) {
+      this.drawActiveSliceBox3D(ctx, cx, baseY, scale, stepY, dpr, guideRgb, { backOnly: true, fillFaces: false });
+    }
+
+    const drawQuad = (x0, y0, x1, y1, x2, y2, x3, y3, fill) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.closePath();
+      ctx.fill();
+      if (drawEdges) ctx.stroke();
+    };
+
+    const shadedHex = (r, g, b, mult) =>
+      `rgb(${Math.round(r * mult)},${Math.round(g * mult)},${Math.round(b * mult)})`;
+
+    for (let z = 0; z < d; z++) {
+      const zOff = z * planeSize;
+      const zScreenY = baseY + z * wz;
+      const heightShade = m.shading3D ? 0.84 + 0.16 * (z / Math.max(1, d - 1)) : 1;
+      const topMult = m.shading3D ? heightShade : 1;
+      const xMult = m.shading3D ? heightShade * 0.80 : 0.90;
+      const yMult = m.shading3D ? heightShade * 0.66 : 0.80;
+
+      for (let y = yStart; y !== yEnd; y += yStep) {
+        const fy = y - halfH;
+        const yOff = zOff + y * w;
+        const basePy = zScreenY + fy * vy;
+        const basePx = cx + fy * vx;
+
+        for (let x = xStart; x !== xEnd; x += xStep) {
+          const val = voxels[yOff + x];
+          if (!val) continue;
+
+          // Culling por vizinhos opacos (apenas faces externas visíveis)
+          const showTop = z === d - 1 || !voxels[yOff + x + planeSize];
+          const nx = showXPos ? x + 1 : x - 1;
+          const showX = nx < 0 || nx >= w || !voxels[yOff + nx];
+          const ny = showYPos ? y + 1 : y - 1;
+          const showY = ny < 0 || ny >= h || !voxels[zOff + ny * w + x];
+
+          if (!showTop && !showX && !showY) continue;
+
+          const r = val & 255;
+          const g = (val >>> 8) & 255;
+          const b = (val >>> 16) & 255;
+
+          const fx = x - halfW;
+          const b00x = basePx + fx * ux;
+          const b00y = basePy + fx * uy;
+          const b10x = b00x + ux;
+          const b10y = b00y + uy;
+          const b01x = b00x + vx;
+          const b01y = b00y + vy;
+          const b11x = b10x + vx;
+          const b11y = b10y + vy;
+
+          const t00y = b00y + wz;
+          const t10y = b10y + wz;
+          const t01y = b01y + wz;
+          const t11y = b11y + wz;
+
+          if (showX) {
+            const fillX = shadedHex(r, g, b, xMult);
+            if (showXPos) {
+              drawQuad(b10x, b10y, b11x, b11y, b11x, t11y, b10x, t10y, fillX);
+            } else {
+              drawQuad(b00x, b00y, b01x, b01y, b01x, t01y, b00x, t00y, fillX);
+            }
+          }
+
+          if (showY) {
+            const fillY = shadedHex(r, g, b, yMult);
+            if (showYPos) {
+              drawQuad(b01x, b01y, b11x, b11y, b11x, t11y, b01x, t01y, fillY);
+            } else {
+              drawQuad(b00x, b00y, b10x, b10y, b10x, t10y, b00x, t00y, fillY);
+            }
+          }
+
+          if (showTop) {
+            drawQuad(b00x, t00y, b10x, t10y, b11x, t11y, b01x, t01y, shadedHex(r, g, b, topMult));
+          }
+        }
+      }
+
+      // Faixa sutil na ordem Z logo acima da camada ativa (dá profundidade imediata)
+      if (m.showSliceGuide3D && m.axis === "top" && z === m.activeSlice) {
+        const yFloor = baseY + (z + 1) * wz;
+        ctx.save();
+        ctx.translate(cx, yFloor);
+        ctx.scale(1, pitch);
+        ctx.rotate(m.angle3D);
+        ctx.fillStyle = `rgba(${guideRgb}, 0.12)`;
+        ctx.fillRect(-halfW * scale, -halfH * scale, w * scale, h * scale);
+        ctx.restore();
+      }
+    }
+
+    // Retângulo 3D frontal da camada selecionada (sempre visível para facilitar edição)
+    if (m.showSliceGuide3D) {
+      this.drawActiveSliceBox3D(ctx, cx, baseY, scale, stepY, dpr, guideRgb, { backOnly: false, fillFaces: true });
+    }
   }
 
   project3DPoint(cx, baseY, scale, stepY, x, y, z) {
@@ -723,52 +874,86 @@ class SpriteStackView {
     };
   }
 
-  drawActiveSliceGuide3D(ctx, cx, baseY, scale, stepY, drawW, drawH, dpr, subPasses, guideRgb) {
+  getActiveSliceBounds3D() {
     const m = this.model;
-    const sliceCenterOffset = 0.5 * ((subPasses - 1) / subPasses);
+    if (m.axis === "front") {
+      const y = m.height - 1 - m.activeSlice;
+      return { x0: 0, x1: m.width, y0: y, y1: y + 1, z0: 0, z1: m.depth };
+    }
+    if (m.axis === "back") {
+      const y = m.activeSlice;
+      return { x0: 0, x1: m.width, y0: y, y1: y + 1, z0: 0, z1: m.depth };
+    }
+    if (m.axis === "left") {
+      const x = m.activeSlice;
+      return { x0: x, x1: x + 1, y0: 0, y1: m.height, z0: 0, z1: m.depth };
+    }
+    if (m.axis === "right") {
+      const x = m.width - 1 - m.activeSlice;
+      return { x0: x, x1: x + 1, y0: 0, y1: m.height, z0: 0, z1: m.depth };
+    }
+    return { x0: 0, x1: m.width, y0: 0, y1: m.height, z0: m.activeSlice, z1: m.activeSlice + 1 };
+  }
 
-    if (m.axis === "top") {
-      ctx.save();
-      ctx.translate(cx, baseY - (m.activeSlice + sliceCenterOffset) * stepY);
-      ctx.scale(1, m.pitch3D);
-      ctx.rotate(m.angle3D);
-      ctx.strokeStyle = `rgba(${guideRgb}, 0.62)`;
-      ctx.lineWidth = 1.5 * dpr;
-      ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+  /** Desenha o retângulo/prisma 3D semitransparente que envolve exatamente a camada selecionada. */
+  drawActiveSliceBox3D(ctx, cx, baseY, scale, stepY, dpr, guideRgb, { backOnly = false, fillFaces = true } = {}) {
+    const m = this.model;
+    const { x0, x1, y0, y1, z0, z1 } = this.getActiveSliceBounds3D();
+    const p = (x, y, z) => this.project3DPoint(cx, baseY, scale, stepY, x, y, z);
+
+    const b00 = p(x0, y0, z0);
+    const b10 = p(x1, y0, z0);
+    const b11 = p(x1, y1, z0);
+    const b01 = p(x0, y1, z0);
+    const t00 = p(x0, y0, z1);
+    const t10 = p(x1, y0, z1);
+    const t11 = p(x1, y1, z1);
+    const t01 = p(x0, y1, z1);
+
+    const sin = Math.sin(m.angle3D);
+    const cos = Math.cos(m.angle3D);
+    const showXPos = sin >= 0;
+    const showYPos = cos >= 0;
+
+    const poly = (pts, fill, stroke) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+    };
+
+    ctx.save();
+    ctx.lineJoin = "round";
+
+    if (backOnly) {
+      ctx.strokeStyle = `rgba(${guideRgb}, 0.36)`;
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.setLineDash([4 * dpr, 3 * dpr]);
+      poly([b00, b10, b11, b01], `rgba(${guideRgb}, 0.08)`, `rgba(${guideRgb}, 0.38)`);
+      ctx.setLineDash([]);
       ctx.restore();
       return;
     }
 
-    const zTop = m.depth - 1 + (subPasses - 1) / subPasses;
-    let corners;
-    if (m.axis === "front" || m.axis === "back") {
-      const y = (m.axis === "front" ? m.height - 1 - m.activeSlice : m.activeSlice) + 0.5;
-      corners = [
-        this.project3DPoint(cx, baseY, scale, stepY, 0, y, 0),
-        this.project3DPoint(cx, baseY, scale, stepY, m.width, y, 0),
-        this.project3DPoint(cx, baseY, scale, stepY, m.width, y, zTop),
-        this.project3DPoint(cx, baseY, scale, stepY, 0, y, zTop)
-      ];
-    } else {
-      const x = (m.axis === "left" ? m.activeSlice : m.width - 1 - m.activeSlice) + 0.5;
-      corners = [
-        this.project3DPoint(cx, baseY, scale, stepY, x, 0, 0),
-        this.project3DPoint(cx, baseY, scale, stepY, x, m.height, 0),
-        this.project3DPoint(cx, baseY, scale, stepY, x, m.height, zTop),
-        this.project3DPoint(cx, baseY, scale, stepY, x, 0, zTop)
-      ];
-    }
+    const sideFill = fillFaces ? `rgba(${guideRgb}, 0.14)` : null;
+    const topFill = fillFaces ? `rgba(${guideRgb}, 0.06)` : null;
+    const edgeColor = `rgba(${guideRgb}, 0.84)`;
+    ctx.lineWidth = 1.7 * dpr;
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(corners[0].x, corners[0].y);
-    for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
-    ctx.closePath();
-    ctx.fillStyle = `rgba(${guideRgb}, 0.12)`;
-    ctx.fill();
-    ctx.strokeStyle = `rgba(${guideRgb}, 0.62)`;
-    ctx.lineWidth = 1.5 * dpr;
-    ctx.stroke();
+    // Faces laterais frontais do retângulo da camada
+    poly(showXPos ? [b10, b11, t11, t10] : [b00, b01, t01, t00], sideFill, edgeColor);
+    poly(showYPos ? [b01, b11, t11, t01] : [b00, b10, t10, t00], sideFill, edgeColor);
+    // Face superior do retângulo
+    poly([t00, t10, t11, t01], topFill, edgeColor);
+
     ctx.restore();
   }
 }

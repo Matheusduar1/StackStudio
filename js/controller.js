@@ -216,6 +216,13 @@ class SpriteStackController {
       this.model.emit("previewChanged");
     });
 
+    if (d.ctrlCubeMode) {
+      d.ctrlCubeMode.addEventListener("change", () => {
+        this.model.setCubeMode3D(d.ctrlCubeMode.checked);
+        this.view.autoFit3D(false);
+      });
+    }
+
     if (d.ctrlSliceGuide) {
       d.ctrlSliceGuide.addEventListener("change", () => {
         this.model.setShowSliceGuide3D(d.ctrlSliceGuide.checked);
@@ -455,8 +462,7 @@ class SpriteStackController {
       const skipped = layout.gridCells - layout.total;
       const notes = [];
       if (layout.rows > 1) notes.push("linhas lidas em sequência");
-      if (skipped > 0 && !layout.truncated) notes.push(`${skipped} quadro(s) vazio(s) no fim ignorado(s)`);
-      if (layout.truncated) notes.push(`limitado a ${SpriteStackModel.MAX_DEPTH} camadas`);
+      if (skipped > 0) notes.push(`${skipped} quadro(s) vazio(s) no fim ignorado(s)`);
       d.resizeSheetInfo.textContent =
         `${originLabel} (${source.width}×${source.height}px) → ${layout.cols} col × ${layout.rows} lin = ${layout.total} fatias Z` +
         (notes.length ? ` (${notes.join(" • ")})` : "");
@@ -491,7 +497,7 @@ class SpriteStackController {
 
     const w = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
     const h = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeHeight.value) || 16));
-    const z = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, Number(d.resizeDepth.value) || 1));
+    const z = Math.max(1, Number(d.resizeDepth.value) || 1);
 
     // Parte sempre do snapshot original para evitar distorção cumulativa durante os testes ao vivo
     this.model.applySnapshot(this.resizeOriginSnapshot, true);
@@ -667,6 +673,10 @@ class SpriteStackController {
         break;
       case "toggleShading":
         m.toggleFlag("shading3D");
+        break;
+      case "toggleCubeMode":
+        m.toggleFlag("cubeMode3D");
+        this.view.autoFit3D(false);
         break;
       case "toggleSliceGuide":
         m.toggleFlag("showSliceGuide3D");

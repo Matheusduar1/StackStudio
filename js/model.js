@@ -2,7 +2,7 @@ class SpriteStackModel {
   static STORAGE_SHORTCUTS_KEY = "stackstudio_shortcuts_v2";
   static STORAGE_PREFS_KEY = "stackstudio_prefs_v1";
   static MAX_DIM = 128;
-  static MAX_DEPTH = 128;
+  static MAX_EXPORT_COLS = 26;
 
   static BG_THEMES = {
     neutral: {
@@ -197,6 +197,7 @@ class SpriteStackModel {
     this.pan3DX = 0;
     this.pan3DY = 0;
     this.shading3D = true;
+    this.cubeMode3D = prefs.cubeMode3D;
     this.showSliceGuide3D = prefs.showSliceGuide3D;
     this.autoRotate3D = false;
 
@@ -429,7 +430,7 @@ class SpriteStackModel {
   createBlank(width, height, depth) {
     this.width = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, width | 0));
     this.height = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, height | 0));
-    this.depth = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, depth | 0));
+    this.depth = Math.max(1, depth | 0);
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
     this.sourceImage = null;
     this.sourceSprite2D = null;
@@ -447,7 +448,7 @@ class SpriteStackModel {
   ) {
     const w = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, newWidth | 0));
     const h = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, newHeight | 0));
-    const d = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, newDepth | 0));
+    const d = Math.max(1, newDepth | 0);
 
     if (w === this.width && h === this.height && d === this.depth) return false;
 
@@ -574,10 +575,9 @@ class SpriteStackModel {
       const lastRowStart = (rows - 1) * cols;
       while (used > lastRowStart && frames[used - 1].empty) used--;
     }
-    const truncated = used > SpriteStackModel.MAX_DEPTH;
-    const ordered = frames.slice(0, Math.min(used, SpriteStackModel.MAX_DEPTH));
+    const ordered = frames.slice(0, used);
 
-    return { w, h, cols, rows, gridCells: cols * rows, frames: ordered, total: ordered.length, truncated };
+    return { w, h, cols, rows, gridCells: cols * rows, frames: ordered, total: ordered.length, truncated: false };
   }
 
   static getSheetLayout(source, frameW, frameH) {
@@ -680,7 +680,6 @@ class SpriteStackModel {
     for (const w of scoresX.keys()) {
       for (const h of scoresY.keys()) {
         const cells = (imgW / w) * (imgH / h);
-        if (cells > SpriteStackModel.MAX_DEPTH) continue;
         const score = scoresX.get(w) + scoresY.get(h) + (w === h ? SQUARE_BONUS : 0);
         candidates.push({ w, h, score, cells });
       }
@@ -878,11 +877,10 @@ class SpriteStackModel {
 
     let sampledW = Math.max(1, Math.ceil(cropW / step));
     let sampledH = Math.max(1, Math.ceil(cropH / step));
-    const maxSampledH = Math.max(1, Math.floor(SpriteStackModel.MAX_DEPTH / repeat));
 
     let downScale = 1;
-    if (sampledW > SpriteStackModel.MAX_DIM || sampledH > maxSampledH) {
-      downScale = Math.max(sampledW / SpriteStackModel.MAX_DIM, sampledH / maxSampledH);
+    if (sampledW > SpriteStackModel.MAX_DIM) {
+      downScale = sampledW / SpriteStackModel.MAX_DIM;
       sampledW = Math.max(1, Math.floor(sampledW / downScale));
       sampledH = Math.max(1, Math.floor(sampledH / downScale));
     }
@@ -892,7 +890,7 @@ class SpriteStackModel {
     const autoThickness = Math.max(4, Math.min(24, Math.round(sampledW * 0.55)));
     const maxT = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, (thickness > 0 ? thickness : autoThickness) | 0));
     const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Math.max(w, maxT)));
-    const d = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, sampledH * repeat));
+    const d = Math.max(1, sampledH * repeat);
 
     this.width = w;
     this.height = h;
@@ -1004,7 +1002,6 @@ class SpriteStackModel {
   }
 
   addLayerZ(duplicateCurrent = false) {
-    if (this.depth >= SpriteStackModel.MAX_DEPTH) return;
     const planeSize = this.width * this.height;
     const insertAt = this.axis === "top" ? this.activeSlice + 1 : this.depth;
     const nextDepth = this.depth + 1;
@@ -1223,8 +1220,8 @@ class SpriteStackModel {
   toggleFlag(prop) {
     this[prop] = !this[prop];
     this.emit("uiChanged");
-    if (prop === "shading3D" || prop === "showSliceGuide3D") {
-      if (prop === "showSliceGuide3D") this.savePrefs();
+    if (prop === "shading3D" || prop === "showSliceGuide3D" || prop === "cubeMode3D") {
+      if (prop === "showSliceGuide3D" || prop === "cubeMode3D") this.savePrefs();
       this.emit("previewChanged");
     }
   }
@@ -1247,13 +1244,14 @@ class SpriteStackModel {
         return {
           onionAlpha: Number.isFinite(alpha) ? Math.max(0.25, Math.min(0.9, alpha)) : 0.58,
           bgTheme: theme,
-          showSliceGuide3D: typeof saved.showSliceGuide3D === "boolean" ? saved.showSliceGuide3D : true
+          showSliceGuide3D: typeof saved.showSliceGuide3D === "boolean" ? saved.showSliceGuide3D : true,
+          cubeMode3D: typeof saved.cubeMode3D === "boolean" ? saved.cubeMode3D : true
         };
       }
     } catch (_) {
       // Ignora erro de armazenamento local
     }
-    return { onionAlpha: 0.58, bgTheme: "neutral", showSliceGuide3D: true };
+    return { onionAlpha: 0.58, bgTheme: "neutral", showSliceGuide3D: true, cubeMode3D: true };
   }
 
   savePrefs() {
@@ -1263,12 +1261,20 @@ class SpriteStackModel {
         JSON.stringify({
           onionAlpha: this.onionAlpha,
           bgTheme: this.bgTheme,
-          showSliceGuide3D: this.showSliceGuide3D
+          showSliceGuide3D: this.showSliceGuide3D,
+          cubeMode3D: this.cubeMode3D
         })
       );
     } catch (_) {
       // Ignora erro de armazenamento local
     }
+  }
+
+  setCubeMode3D(enabled) {
+    this.cubeMode3D = Boolean(enabled);
+    this.savePrefs();
+    this.emit("uiChanged");
+    this.emit("previewChanged");
   }
 
   setShowSliceGuide3D(enabled) {
@@ -1457,18 +1463,27 @@ class SpriteStackModel {
 
   /* ==================== EXPORTAÇÃO PNG ==================== */
 
-  exportHorizontalStripCanvas() {
+  exportHorizontalStripCanvas(maxCols = SpriteStackModel.MAX_EXPORT_COLS) {
+    const perRow = Math.max(1, maxCols | 0);
+    const cols = Math.min(this.depth, perRow);
+    const rows = Math.ceil(this.depth / perRow);
+
     const canvas = document.createElement("canvas");
-    canvas.width = this.width * this.depth;
-    canvas.height = this.height;
+    canvas.width = this.width * cols;
+    canvas.height = this.height * rows;
     const ctx = canvas.getContext("2d");
     const img = ctx.createImageData(canvas.width, canvas.height);
     const out = new Uint32Array(img.data.buffer);
 
     for (let z = 0; z < this.depth; z++) {
+      const col = z % cols;
+      const row = Math.floor(z / cols);
+      const startX = col * this.width;
+      const startY = row * this.height;
       for (let y = 0; y < this.height; y++) {
+        const dstRow = (startY + y) * canvas.width + startX;
         for (let x = 0; x < this.width; x++) {
-          out[y * canvas.width + (z * this.width + x)] = this.getVoxel(x, y, z);
+          out[dstRow + x] = this.getVoxel(x, y, z);
         }
       }
     }

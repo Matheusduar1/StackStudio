@@ -76,7 +76,8 @@
           <menu role="menu" class="dropdown">
             <li role="none"><button type="button" role="menuitem" data-action="toggleAutoRotate">Auto-Girar 360° <kbd data-key-hint="autoRotate"></kbd></button></li>
             <li role="none"><button type="button" role="menuitem" data-action="toggleShading">Sombreamento por Altura</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleSliceGuide">Indicador de Camada Ativa</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleCubeMode">Visualização em Cubos 3D</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleSliceGuide">Retângulo da Camada Ativa</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="reset3DCamera">Centralizar Câmera 3D</button></li>
           </menu>
         </li>
@@ -88,7 +89,7 @@
           </menu>
         </li>
       </menu>
-      <button type="button" class="btn-accent btn-sm" data-action="exportPng">Exportar PNG</button>
+      <button type="button" class="btn-accent btn-sm" data-action="exportPng" title="Exportar PNG (até 26 camadas por linha)">Exportar PNG</button>
     </nav>
 
     <section class="options-bar" aria-label="Opções rápidas da ferramenta">
@@ -248,13 +249,17 @@
           </label>
           <fieldset class="checkbox-group">
             <legend class="sr-only">Opções de renderização 3D</legend>
+            <label class="checkbox-row" title="Simula os voxels como cubos 3D para facilitar visualizar cada camada">
+              <input type="checkbox" id="ctrl-cube-mode" checked>
+              <span>Cubos 3D</span>
+            </label>
             <label class="checkbox-row">
               <input type="checkbox" id="ctrl-shading" checked>
-              <span>Sombreamento 3D</span>
+              <span>Sombreamento</span>
             </label>
-            <label class="checkbox-row" title="Exibe uma linha semitransparente indicando a camada selecionada no 3D">
+            <label class="checkbox-row" title="Exibe um retângulo semitransparente envolvendo a camada selecionada no 3D">
               <input type="checkbox" id="ctrl-slice-guide" checked>
-              <span>Linha camada ativa</span>
+              <span>Retângulo camada</span>
             </label>
           </fieldset>
         </form>
@@ -336,7 +341,7 @@
         </label>
         <label>
           <span>Camadas Base→Topo (Z)</span>
-          <input type="number" id="new-depth" min="1" max="128" value="12" required>
+          <input type="number" id="new-depth" min="1" value="12" required>
         </label>
       </fieldset>
 
@@ -391,7 +396,7 @@
         </label>
         <label>
           <span>Camadas (Z)</span>
-          <input type="number" id="resize-depth" min="1" max="128" value="12" required>
+          <input type="number" id="resize-depth" min="1" value="12" required>
         </label>
       </fieldset>
 

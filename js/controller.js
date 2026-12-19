@@ -18,7 +18,6 @@ class SpriteStackController {
 
     this.menuOpen = false;
     this.recordingShortcutAction = null;
-    this.importFromNewModal = false;
 
     // Controle de prévia ao vivo no modal de Redimensionar / Refatiar
     this.resizeOriginSnapshot = null;
@@ -279,12 +278,10 @@ class SpriteStackController {
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
-        const guess = SpriteStackModel.guessSliceDimensions(img.width, img.height);
-        const w = this.importFromNewModal ? (Number(d.newWidth.value) || guess.w) : guess.w;
-        const h = this.importFromNewModal ? (Number(d.newHeight.value) || guess.h) : guess.h;
-        this.importFromNewModal = false;
-
-        this.model.sliceFromImage(img, w, h, { reverseZ: false, pushHist: true, saveAsSource: true });
+        // Detecta a grade pelo conteúdo (tira única ou várias linhas). Cada linha continua a anterior:
+        // 1 2 3 4 5 / 6 7 8 9 10 → camadas Z 1..10
+        const grid = SpriteStackModel.detectSheetGrid(img);
+        this.model.sliceFromImage(img, grid.w, grid.h, { reverseZ: false, pushHist: true, saveAsSource: true });
         this.view.autoFitCameras(true);
         URL.revokeObjectURL(url);
         d.fileImport.value = "";
@@ -348,17 +345,11 @@ class SpriteStackController {
     this.s2dImage = img;
 
     // Detecta automaticamente escala do pixel art e dimensões sugeridas
-    const off = document.createElement("canvas");
-    off.width = img.width;
-    off.height = img.height;
-    const ctx = off.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 0, 0);
-    const data = new Uint32Array(ctx.getImageData(0, 0, img.width, img.height).data.buffer);
+    const data = SpriteStackModel.readImagePixels(img);
     let minX = img.width, maxX = -1, minY = img.height, maxY = -1;
     for (let y = 0; y < img.height; y++) {
       for (let x = 0; x < img.width; x++) {
-        if (((data[y * img.width + x] >>> 24) & 255) > 20) {
+        if (SpriteStackModel.isOpaque(data[y * img.width + x])) {
           if (x < minX) minX = x;
           if (x > maxX) maxX = x;
           if (y < minY) minY = y;
@@ -447,19 +438,41 @@ class SpriteStackController {
     d.resizeAnchorGroup.hidden = !isCanvas;
     d.resizeDepth.disabled = isReslice;
 
-    const source = this.resizeOriginSnapshot?.sourceImage || this.resizeFallbackSheet;
+    const source = this.getResizeSheetSource();
     if (isReslice && source) {
-      const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
-      const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeHeight.value) || 16));
-      const cols = Math.max(1, Math.floor(source.width / w));
-      const rows = Math.max(1, Math.floor(source.height / h));
-      const total = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, cols * rows));
-      d.resizeDepth.value = total;
+      const w = Number(d.resizeWidth.value) || 16;
+      const h = Number(d.resizeHeight.value) || 16;
+      const layout = SpriteStackModel.getSheetLayout(source, w, h);
+      d.resizeDepth.value = layout.total;
       const originLabel = this.resizeOriginSnapshot?.sourceImage ? "PNG original" : "Tira atual";
-      d.resizeSheetInfo.textContent = `${originLabel} (${source.width}×${source.height}px) → ${cols} col × ${rows} lin = ${total} fatias Z`;
+      const skipped = layout.gridCells - layout.total;
+      const notes = [];
+      if (layout.rows > 1) notes.push("linhas lidas em sequência");
+      if (skipped > 0 && !layout.truncated) notes.push(`${skipped} quadro(s) vazio(s) no fim ignorado(s)`);
+      if (layout.truncated) notes.push(`limitado a ${SpriteStackModel.MAX_DEPTH} camadas`);
+      d.resizeSheetInfo.textContent =
+        `${originLabel} (${source.width}×${source.height}px) → ${layout.cols} col × ${layout.rows} lin = ${layout.total} fatias Z` +
+        (notes.length ? ` (${notes.join(" • ")})` : "");
     } else {
       d.resizeSheetInfo.textContent = "";
     }
+  }
+
+  getResizeSheetSource() {
+    return this.resizeOriginSnapshot?.sourceImage || this.resizeFallbackSheet || null;
+  }
+
+  /** Preenche o modal de Refatiar com a grade detectada automaticamente no spritesheet. */
+  autoDetectResizeGrid() {
+    const d = this.view.dom;
+    const source = this.getResizeSheetSource();
+    if (!source) return;
+    const grid = SpriteStackModel.detectSheetGrid(source);
+    if (!grid) return;
+    d.resizeMode.value = "reslice";
+    d.resizeWidth.value = grid.w;
+    d.resizeHeight.value = grid.h;
+    this.previewLiveResize();
   }
 
   previewLiveResize() {
@@ -477,7 +490,7 @@ class SpriteStackController {
     this.model.applySnapshot(this.resizeOriginSnapshot, true);
 
     if (mode === "reslice") {
-      const source = this.resizeOriginSnapshot.sourceImage || this.resizeFallbackSheet;
+      const source = this.getResizeSheetSource();
       if (source) {
         const res = this.model.sliceFromImage(source, w, h, {
           reverseZ: d.resizeReverseZ.checked,
@@ -537,12 +550,13 @@ class SpriteStackController {
         this.view.autoFitCameras(true);
         d.modalNew.close();
         break;
+      case "autoDetectGrid":
+        this.autoDetectResizeGrid();
+        break;
       case "importPng":
-        this.importFromNewModal = false;
         d.fileImport.click();
         break;
       case "importPngAndClose":
-        this.importFromNewModal = true;
         d.modalNew.close();
         d.fileImport.click();
         break;

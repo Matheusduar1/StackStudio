@@ -315,7 +315,7 @@
         <label class="field-stack">
           <span>Como aplicar as novas dimensões</span>
           <select id="resize-mode">
-            <option value="reslice">Refatiar Spritesheet PNG (Cima → Baixo, Esq → Dir)</option>
+            <option value="reslice">Refatiar Spritesheet PNG (Linha a linha: Esq → Dir, depois a linha de baixo)</option>
             <option value="canvas">Manter pixels (Expandir / Recortar volume 3D)</option>
             <option value="scale">Escalar pixel art (Esticar / Reduzir sem borrar)</option>
           </select>
@@ -350,7 +350,8 @@
       </fieldset>
 
       <fieldset class="resize-options" id="resize-reslice-group">
-        <legend>Leitura do Spritesheet (Cima → Baixo, Esq → Dir)</legend>
+        <legend>Leitura do Spritesheet (cada linha continua a anterior: 1 2 3 4 5 / 6 7 8 9 10)</legend>
+        <button type="button" class="btn-xs" data-action="autoDetectGrid">🔍 Detectar grade automaticamente</button>
         <label class="checkbox-row">
           <input type="checkbox" id="resize-reverse-z">
           <span>Inverter ordem das camadas (Topo → Base)</span>

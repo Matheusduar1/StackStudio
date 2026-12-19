@@ -32,6 +32,7 @@ class SpriteStackView {
       ctrlShading: document.getElementById("ctrl-shading"),
       ctrlCubeMode: document.getElementById("ctrl-cube-mode"),
       ctrlSliceGuide: document.getElementById("ctrl-slice-guide"),
+      ctrlSlicePulse: document.getElementById("ctrl-slice-pulse"),
       rotateScope: document.getElementById("rotate-scope"),
       btnStripMode: document.getElementById("btn-strip-mode"),
       btnMirrorX: document.getElementById("btn-mirror-x"),
@@ -179,6 +180,7 @@ class SpriteStackView {
     this.dom.ctrlShading.checked = m.shading3D;
     if (this.dom.ctrlCubeMode) this.dom.ctrlCubeMode.checked = m.cubeMode3D;
     if (this.dom.ctrlSliceGuide) this.dom.ctrlSliceGuide.checked = m.showSliceGuide3D;
+    if (this.dom.ctrlSlicePulse) this.dom.ctrlSlicePulse.checked = m.pulseSlice3D;
 
     this.dom.btnStripMode.classList.toggle("active", m.stripMode);
     this.dom.btnMirrorX.classList.toggle("active", m.mirrorX);
@@ -671,9 +673,11 @@ class SpriteStackView {
     ctx.restore();
 
     const guideRgb = m.bgTheme === "light" ? "2, 132, 199" : "56, 189, 248";
+    // Pulso suave em azul (~2,4s por ciclo) nos cubos/pixels da camada selecionada
+    const pulse = m.pulseSlice3D ? 0.5 - 0.5 * Math.cos(performance.now() * 0.0026) : 0;
 
     if (useCubeMode) {
-      this.renderVoxelsAsCubes(ctx, cx, baseY, scale, stepY, dpr, guideRgb);
+      this.renderVoxelsAsCubes(ctx, cx, baseY, scale, stepY, dpr, guideRgb, pulse);
     } else {
       // Empilhamento clássico das fatias (Base -> Topo) com sub-passos para volume sólido
       const subPasses = Math.max(1, Math.min(4, Math.ceil(stepY / dpr)));
@@ -681,7 +685,10 @@ class SpriteStackView {
 
       ctx.imageSmoothingEnabled = false;
       for (let z = 0; z < m.depth; z++) {
-        const source = m.shading3D ? this.sliceCache[z].shaded : this.sliceCache[z].raw;
+        let source = m.shading3D ? this.sliceCache[z].shaded : this.sliceCache[z].raw;
+        if (pulse > 0.01 && m.axis === "top" && z === m.activeSlice) {
+          source = this.getPulsedSliceCanvas(source, pulse);
+        }
         for (let p = 0; p < subPasses; p++) {
           const yPos = baseY - (z + p / subPasses) * stepY;
           ctx.save();
@@ -717,14 +724,42 @@ class SpriteStackView {
     ctx.fillText(`${deg}°`, 10 * dpr, 17 * dpr);
   }
 
+  /** Aplica o brilho azul apenas nos pixels opacos da fatia ativa (modo clássico de fatias). */
+  getPulsedSliceCanvas(source, pulse) {
+    if (!this.pulseCanvas) {
+      this.pulseCanvas = document.createElement("canvas");
+      this.pulseCtx = this.pulseCanvas.getContext("2d");
+    }
+    const c = this.pulseCanvas;
+    const pctx = this.pulseCtx;
+    if (c.width !== source.width || c.height !== source.height) {
+      c.width = source.width;
+      c.height = source.height;
+    }
+    pctx.globalCompositeOperation = "source-over";
+    pctx.clearRect(0, 0, c.width, c.height);
+    pctx.drawImage(source, 0, 0);
+    pctx.globalCompositeOperation = "source-atop";
+    pctx.fillStyle = `rgba(56, 172, 255, ${(pulse * 0.68).toFixed(3)})`;
+    pctx.fillRect(0, 0, c.width, c.height);
+    pctx.globalCompositeOperation = "source-over";
+    return c;
+  }
+
   /** Renderiza o volume como cubos 3D ortográficos (com culling de faces e ordem exata do pintor). */
-  renderVoxelsAsCubes(ctx, cx, baseY, scale, stepY, dpr, guideRgb) {
+  renderVoxelsAsCubes(ctx, cx, baseY, scale, stepY, dpr, guideRgb, pulse = 0) {
     const m = this.model;
     const w = m.width;
     const h = m.height;
     const d = m.depth;
     const planeSize = w * h;
     const voxels = m.voxels;
+
+    const { x0: ax0, x1: ax1, y0: ay0, y1: ay1, z0: az0, z1: az1 } = this.getActiveSliceBounds3D();
+    const pulseActive = pulse > 0.01;
+    const pulseMix = pulse * 0.68;
+    const normalStroke = "rgba(10, 12, 18, 0.30)";
+    const activeStroke = `rgba(110, 210, 255, ${(0.35 + pulse * 0.55).toFixed(2)})`;
 
     const cos = Math.cos(m.angle3D);
     const sin = Math.sin(m.angle3D);
@@ -800,9 +835,22 @@ class SpriteStackView {
 
           if (!showTop && !showX && !showY) continue;
 
-          const r = val & 255;
-          const g = (val >>> 8) & 255;
-          const b = (val >>> 16) & 255;
+          let r = val & 255;
+          let g = (val >>> 8) & 255;
+          let b = (val >>> 16) & 255;
+
+          const isActiveVoxel =
+            pulseActive &&
+            z >= az0 && z < az1 &&
+            y >= ay0 && y < ay1 &&
+            x >= ax0 && x < ax1;
+
+          if (isActiveVoxel) {
+            r += (56 - r) * pulseMix;
+            g += (172 - g) * pulseMix;
+            b += (255 - b) * pulseMix;
+          }
+          ctx.strokeStyle = isActiveVoxel ? activeStroke : normalStroke;
 
           const fx = x - halfW;
           const b00x = basePx + fx * ux;

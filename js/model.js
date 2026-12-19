@@ -199,6 +199,7 @@ class SpriteStackModel {
     this.shading3D = true;
     this.cubeMode3D = prefs.cubeMode3D;
     this.showSliceGuide3D = prefs.showSliceGuide3D;
+    this.pulseSlice3D = prefs.pulseSlice3D;
     this.autoRotate3D = false;
 
     // Paleta e histórico
@@ -1220,8 +1221,8 @@ class SpriteStackModel {
   toggleFlag(prop) {
     this[prop] = !this[prop];
     this.emit("uiChanged");
-    if (prop === "shading3D" || prop === "showSliceGuide3D" || prop === "cubeMode3D") {
-      if (prop === "showSliceGuide3D" || prop === "cubeMode3D") this.savePrefs();
+    if (prop === "shading3D" || prop === "showSliceGuide3D" || prop === "cubeMode3D" || prop === "pulseSlice3D") {
+      if (prop === "showSliceGuide3D" || prop === "cubeMode3D" || prop === "pulseSlice3D") this.savePrefs();
       this.emit("previewChanged");
     }
   }
@@ -1245,13 +1246,14 @@ class SpriteStackModel {
           onionAlpha: Number.isFinite(alpha) ? Math.max(0.25, Math.min(0.9, alpha)) : 0.58,
           bgTheme: theme,
           showSliceGuide3D: typeof saved.showSliceGuide3D === "boolean" ? saved.showSliceGuide3D : true,
-          cubeMode3D: typeof saved.cubeMode3D === "boolean" ? saved.cubeMode3D : true
+          cubeMode3D: typeof saved.cubeMode3D === "boolean" ? saved.cubeMode3D : true,
+          pulseSlice3D: typeof saved.pulseSlice3D === "boolean" ? saved.pulseSlice3D : true
         };
       }
     } catch (_) {
       // Ignora erro de armazenamento local
     }
-    return { onionAlpha: 0.58, bgTheme: "neutral", showSliceGuide3D: true, cubeMode3D: true };
+    return { onionAlpha: 0.58, bgTheme: "neutral", showSliceGuide3D: true, cubeMode3D: true, pulseSlice3D: true };
   }
 
   savePrefs() {
@@ -1262,12 +1264,20 @@ class SpriteStackModel {
           onionAlpha: this.onionAlpha,
           bgTheme: this.bgTheme,
           showSliceGuide3D: this.showSliceGuide3D,
-          cubeMode3D: this.cubeMode3D
+          cubeMode3D: this.cubeMode3D,
+          pulseSlice3D: this.pulseSlice3D
         })
       );
     } catch (_) {
       // Ignora erro de armazenamento local
     }
+  }
+
+  setPulseSlice3D(enabled) {
+    this.pulseSlice3D = Boolean(enabled);
+    this.savePrefs();
+    this.emit("uiChanged");
+    this.emit("previewChanged");
   }
 
   setCubeMode3D(enabled) {

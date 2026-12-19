@@ -78,6 +78,7 @@
             <li role="none"><button type="button" role="menuitem" data-action="toggleShading">Sombreamento por Altura</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="toggleCubeMode">Visualização em Cubos 3D</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="toggleSliceGuide">Retângulo da Camada Ativa</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleSlicePulse">Brilho Azul na Camada Ativa</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="reset3DCamera">Centralizar Câmera 3D</button></li>
           </menu>
         </li>
@@ -260,6 +261,10 @@
             <label class="checkbox-row" title="Exibe um retângulo semitransparente envolvendo a camada selecionada no 3D">
               <input type="checkbox" id="ctrl-slice-guide" checked>
               <span>Retângulo camada</span>
+            </label>
+            <label class="checkbox-row" title="Faz os cubos da camada selecionada piscarem lentamente em azul no 3D">
+              <input type="checkbox" id="ctrl-slice-pulse" checked>
+              <span>Brilho azul</span>
             </label>
           </fieldset>
         </form>

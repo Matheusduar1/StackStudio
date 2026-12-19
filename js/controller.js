@@ -229,6 +229,12 @@ class SpriteStackController {
       });
     }
 
+    if (d.ctrlSlicePulse) {
+      d.ctrlSlicePulse.addEventListener("change", () => {
+        this.model.setPulseSlice3D(d.ctrlSlicePulse.checked);
+      });
+    }
+
     if (d.onionAlpha) {
       d.onionAlpha.addEventListener("input", () => {
         if (!this.model.onionSkin) this.model.onionSkin = true;
@@ -681,6 +687,9 @@ class SpriteStackController {
       case "toggleSliceGuide":
         m.toggleFlag("showSliceGuide3D");
         break;
+      case "toggleSlicePulse":
+        m.toggleFlag("pulseSlice3D");
+        break;
       case "reset3DCamera":
         this.view.autoFit3D(true);
         break;
@@ -1108,10 +1117,17 @@ class SpriteStackController {
   /* ==================== LOOP DE AUTO-ROTAÇÃO 3D ==================== */
 
   startAnimationLoop() {
-    const tick = () => {
-      if (this.model.autoRotate3D && !this.isInteracting3D) {
-        this.model.angle3D += 0.015;
-        this.view.render3D();
+    let lastPulseRender = 0;
+    const tick = (now) => {
+      if (!document.hidden) {
+        if (this.model.autoRotate3D && !this.isInteracting3D) {
+          this.model.angle3D += 0.015;
+          this.view.render3D();
+          lastPulseRender = now;
+        } else if (this.model.pulseSlice3D && now - lastPulseRender >= 33) {
+          this.view.render3D();
+          lastPulseRender = now;
+        }
       }
       requestAnimationFrame(tick);
     };

@@ -426,8 +426,8 @@ class SpriteStackModel {
   /* ==================== PROJETO, REDIMENSIONAMENTO & REFATIAMENTO ==================== */
 
   createBlank(width, height, depth) {
-    this.width = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, width | 0));
-    this.height = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, height | 0));
+    this.width = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, width | 0));
+    this.height = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, height | 0));
     this.depth = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, depth | 0));
     this.voxels = new Uint32Array(this.width * this.height * this.depth);
     this.sourceImage = null;
@@ -444,8 +444,8 @@ class SpriteStackModel {
     newDepth,
     { mode = "canvas", anchorXY = "center", anchorZ = "base", pushHist = true } = {}
   ) {
-    const w = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, newWidth | 0));
-    const h = Math.max(4, Math.min(SpriteStackModel.MAX_DIM, newHeight | 0));
+    const w = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, newWidth | 0));
+    const h = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, newHeight | 0));
     const d = Math.max(1, Math.min(SpriteStackModel.MAX_DEPTH, newDepth | 0));
 
     if (w === this.width && h === this.height && d === this.depth) return false;
@@ -505,7 +505,7 @@ class SpriteStackModel {
   static PIXEL_CACHE = new WeakMap();
 
   static clampSliceDim(value) {
-    return Math.max(4, Math.min(SpriteStackModel.MAX_DIM, value | 0));
+    return Math.max(1, Math.min(SpriteStackModel.MAX_DIM, value | 0));
   }
 
   static isOpaque(px) {

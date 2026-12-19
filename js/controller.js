@@ -62,6 +62,7 @@ class SpriteStackController {
       this.view.syncUI(this.isAltPressed);
       this.view.renderPalette();
       this.view.render2D();
+      this.view.render3D();
     });
 
     this.model.on("paletteChanged", () => {
@@ -214,6 +215,12 @@ class SpriteStackController {
       this.model.shading3D = d.ctrlShading.checked;
       this.model.emit("previewChanged");
     });
+
+    if (d.ctrlSliceGuide) {
+      d.ctrlSliceGuide.addEventListener("change", () => {
+        this.model.setShowSliceGuide3D(d.ctrlSliceGuide.checked);
+      });
+    }
 
     if (d.onionAlpha) {
       d.onionAlpha.addEventListener("input", () => {
@@ -513,6 +520,11 @@ class SpriteStackController {
     this.view.autoFitCameras(false);
   }
 
+  applyRotate(direction, scope) {
+    const res = this.model.rotateSlices(direction, { scope });
+    if (res?.resized) this.view.autoFitCameras(false);
+  }
+
   runAction(action) {
     const m = this.model;
     const d = this.view.dom;
@@ -610,6 +622,24 @@ class SpriteStackController {
       case "moveLayerUp":
         m.moveLayerZ(1);
         break;
+      case "rotateCCW":
+        this.applyRotate("ccw", d.rotateScope?.value || "current");
+        break;
+      case "rotateCW":
+        this.applyRotate("cw", d.rotateScope?.value || "current");
+        break;
+      case "rotateCurrentCCW":
+        this.applyRotate("ccw", "current");
+        break;
+      case "rotateCurrentCW":
+        this.applyRotate("cw", "current");
+        break;
+      case "rotateAllCCW":
+        this.applyRotate("ccw", "all");
+        break;
+      case "rotateAllCW":
+        this.applyRotate("cw", "all");
+        break;
       case "prevSlice":
         m.setActiveSlice(m.activeSlice - 1);
         break;
@@ -637,6 +667,9 @@ class SpriteStackController {
         break;
       case "toggleShading":
         m.toggleFlag("shading3D");
+        break;
+      case "toggleSliceGuide":
+        m.toggleFlag("showSliceGuide3D");
         break;
       case "reset3DCamera":
         this.view.autoFit3D(true);

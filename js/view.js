@@ -30,6 +30,8 @@ class SpriteStackView {
       ctrlPitch: document.getElementById("ctrl-pitch"),
       outPitch: document.getElementById("out-pitch"),
       ctrlShading: document.getElementById("ctrl-shading"),
+      ctrlSliceGuide: document.getElementById("ctrl-slice-guide"),
+      rotateScope: document.getElementById("rotate-scope"),
       btnStripMode: document.getElementById("btn-strip-mode"),
       btnMirrorX: document.getElementById("btn-mirror-x"),
       btnMirrorY: document.getElementById("btn-mirror-y"),
@@ -173,6 +175,7 @@ class SpriteStackView {
     this.dom.ctrlPitch.value = m.pitch3D;
     this.dom.outPitch.textContent = `${Math.round(m.pitch3D * 100)}%`;
     this.dom.ctrlShading.checked = m.shading3D;
+    if (this.dom.ctrlSliceGuide) this.dom.ctrlSliceGuide.checked = m.showSliceGuide3D;
 
     this.dom.btnStripMode.classList.toggle("active", m.stripMode);
     this.dom.btnMirrorX.classList.toggle("active", m.mirrorX);
@@ -663,6 +666,8 @@ class SpriteStackView {
 
     // Empilhamento das fatias (Base -> Topo) com sub-passos para volume sólido
     const subPasses = Math.max(1, Math.min(4, Math.ceil(stepY / dpr)));
+    const guideRgb = m.bgTheme === "light" ? "2, 132, 199" : "56, 189, 248";
+    const sliceCenterOffset = 0.5 * ((subPasses - 1) / subPasses);
 
     ctx.imageSmoothingEnabled = false;
     for (let z = 0; z < m.depth; z++) {
@@ -676,6 +681,25 @@ class SpriteStackView {
         ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
       }
+
+      // Preenchimento sutil na própria ordem Z para dar noção de profundidade da camada ativa
+      if (m.showSliceGuide3D && m.axis === "top" && z === m.activeSlice) {
+        ctx.save();
+        ctx.translate(cx, baseY - (z + sliceCenterOffset) * stepY);
+        ctx.scale(1, m.pitch3D);
+        ctx.rotate(m.angle3D);
+        ctx.fillStyle = `rgba(${guideRgb}, 0.14)`;
+        ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.strokeStyle = `rgba(${guideRgb}, 0.42)`;
+        ctx.lineWidth = 1 * dpr;
+        ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
+    }
+
+    // Linha/plano semitransparente da camada selecionada (sempre visível por cima do modelo)
+    if (m.showSliceGuide3D) {
+      this.drawActiveSliceGuide3D(ctx, cx, baseY, scale, stepY, drawW, drawH, dpr, subPasses, guideRgb);
     }
 
     // Indicador discreto do ângulo em graus com contraste garantido
@@ -685,5 +709,66 @@ class SpriteStackView {
     ctx.fillStyle = "rgba(240, 243, 250, 0.92)";
     ctx.font = `600 ${11 * dpr}px ui-monospace, monospace`;
     ctx.fillText(`${deg}°`, 10 * dpr, 17 * dpr);
+  }
+
+  project3DPoint(cx, baseY, scale, stepY, x, y, z) {
+    const m = this.model;
+    const lx = (x - m.width / 2) * scale;
+    const ly = (y - m.height / 2) * scale;
+    const cos = Math.cos(m.angle3D);
+    const sin = Math.sin(m.angle3D);
+    return {
+      x: cx + lx * cos - ly * sin,
+      y: (baseY - z * stepY) + (lx * sin + ly * cos) * m.pitch3D
+    };
+  }
+
+  drawActiveSliceGuide3D(ctx, cx, baseY, scale, stepY, drawW, drawH, dpr, subPasses, guideRgb) {
+    const m = this.model;
+    const sliceCenterOffset = 0.5 * ((subPasses - 1) / subPasses);
+
+    if (m.axis === "top") {
+      ctx.save();
+      ctx.translate(cx, baseY - (m.activeSlice + sliceCenterOffset) * stepY);
+      ctx.scale(1, m.pitch3D);
+      ctx.rotate(m.angle3D);
+      ctx.strokeStyle = `rgba(${guideRgb}, 0.62)`;
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
+    const zTop = m.depth - 1 + (subPasses - 1) / subPasses;
+    let corners;
+    if (m.axis === "front" || m.axis === "back") {
+      const y = (m.axis === "front" ? m.height - 1 - m.activeSlice : m.activeSlice) + 0.5;
+      corners = [
+        this.project3DPoint(cx, baseY, scale, stepY, 0, y, 0),
+        this.project3DPoint(cx, baseY, scale, stepY, m.width, y, 0),
+        this.project3DPoint(cx, baseY, scale, stepY, m.width, y, zTop),
+        this.project3DPoint(cx, baseY, scale, stepY, 0, y, zTop)
+      ];
+    } else {
+      const x = (m.axis === "left" ? m.activeSlice : m.width - 1 - m.activeSlice) + 0.5;
+      corners = [
+        this.project3DPoint(cx, baseY, scale, stepY, x, 0, 0),
+        this.project3DPoint(cx, baseY, scale, stepY, x, m.height, 0),
+        this.project3DPoint(cx, baseY, scale, stepY, x, m.height, zTop),
+        this.project3DPoint(cx, baseY, scale, stepY, x, 0, zTop)
+      ];
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y);
+    for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(${guideRgb}, 0.12)`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${guideRgb}, 0.62)`;
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.stroke();
+    ctx.restore();
   }
 }

@@ -49,6 +49,11 @@
             <li role="none"><hr></li>
             <li role="none"><button type="button" role="menuitem" data-action="moveLayerDown">Mover p/ Base (←)</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="moveLayerUp">Mover p/ Topo (→)</button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateCurrentCCW">Girar Camada Atual 90° ↺</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateCurrentCW">Girar Camada Atual 90° ↻</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateAllCCW">Girar Todas as Camadas 90° ↺</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateAllCW">Girar Todas as Camadas 90° ↻</button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
@@ -71,6 +76,7 @@
           <menu role="menu" class="dropdown">
             <li role="none"><button type="button" role="menuitem" data-action="toggleAutoRotate">Auto-Girar 360° <kbd data-key-hint="autoRotate"></kbd></button></li>
             <li role="none"><button type="button" role="menuitem" data-action="toggleShading">Sombreamento por Altura</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="toggleSliceGuide">Indicador de Camada Ativa</button></li>
             <li role="none"><button type="button" role="menuitem" data-action="reset3DCamera">Centralizar Câmera 3D</button></li>
           </menu>
         </li>
@@ -145,11 +151,45 @@
   <main class="workspace" id="workspace">
     <aside class="toolbar-panel" aria-label="Ferramentas de desenho">
       <menu class="tool-list">
-        <li><button type="button" class="tool-btn" data-tool="pencil" title="Lápis (Botão direito apaga)">✎</button></li>
-        <li><button type="button" class="tool-btn" data-tool="eraser" title="Borracha">⌫</button></li>
-        <li><button type="button" class="tool-btn" data-tool="bucket" title="Balde de Tinta">▤</button></li>
-        <li><button type="button" class="tool-btn" data-tool="line" title="Linha">╱</button></li>
-        <li><button type="button" class="tool-btn" data-tool="eyedropper" title="Conta-Gotas (ou segure Alt)">◎</button></li>
+        <li><button type="button" class="tool-btn" data-tool="pencil" aria-label="Lápis" title="Lápis (Botão direito apaga)">✎</button></li>
+        <li>
+          <button type="button" class="tool-btn" data-tool="eraser" aria-label="Borracha" title="Borracha">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8L13.9 2.7a2 2 0 0 1 2.8 0l4.6 4.6a2 2 0 0 1 0 2.8L11 20.4"/>
+              <path d="M21 21H7"/>
+              <path d="m6.5 10.5 7 7" />
+              <path d="M7.2 11.2 3.3 15.1a1.2 1.2 0 0 0 0 1.7l3.9 3.9a1.2 1.2 0 0 0 1.7 0l3.9-3.9Z" fill="currentColor" fill-opacity="0.32" stroke="none"/>
+            </svg>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="tool-btn" data-tool="bucket" aria-label="Balde de Tinta" title="Balde de Tinta">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2a2 2 0 0 0 2.8 0L19 11Z"/>
+              <path d="m5 2 5 5"/>
+              <path d="M2 13h15"/>
+              <path d="M20 15.5c1.1 1.4 2 2.8 2 4a2 2 0 1 1-4 0c0-1.2.9-2.6 2-4Z" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="tool-btn" data-tool="line" aria-label="Linha" title="Linha">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="6.5" y1="17.5" x2="17.5" y2="6.5"/>
+              <circle cx="5" cy="19" r="2.2" fill="currentColor" stroke="none"/>
+              <circle cx="19" cy="5" r="2.2" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="tool-btn" data-tool="eyedropper" aria-label="Conta-Gotas" title="Conta-Gotas (ou segure Alt)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m14.2 5.8 4 4"/>
+              <path d="m17.1 2.9 4 4a2.2 2.2 0 0 1 0 3.1l-2.3 2.3-7.1-7.1L14 2.9a2.2 2.2 0 0 1 3.1 0Z" fill="currentColor" fill-opacity="0.32"/>
+              <path d="m15.2 12.8-7.4 7.4L4 21l.8-3.8 7.4-7.4"/>
+            </svg>
+          </button>
+        </li>
       </menu>
 
       <hr class="tool-divider">
@@ -206,10 +246,17 @@
             <input type="range" id="ctrl-pitch" min="0.25" max="1" step="0.02" value="0.56">
             <output id="out-pitch">56%</output>
           </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="ctrl-shading" checked>
-            <span>Sombreamento 3D por altura</span>
-          </label>
+          <fieldset class="checkbox-group">
+            <legend class="sr-only">Opções de renderização 3D</legend>
+            <label class="checkbox-row">
+              <input type="checkbox" id="ctrl-shading" checked>
+              <span>Sombreamento 3D</span>
+            </label>
+            <label class="checkbox-row" title="Exibe uma linha semitransparente indicando a camada selecionada no 3D">
+              <input type="checkbox" id="ctrl-slice-guide" checked>
+              <span>Linha camada ativa</span>
+            </label>
+          </fieldset>
         </form>
       </section>
 
@@ -235,6 +282,15 @@
           <li><button type="button" class="btn-xs" data-action="moveLayerDown" title="Mover para Base">←</button></li>
           <li><button type="button" class="btn-xs" data-action="moveLayerUp" title="Mover para Topo">→</button></li>
           <li><button type="button" class="btn-xs btn-danger" data-action="deleteLayer">Excluir</button></li>
+          <li class="action-sep" aria-hidden="true"></li>
+          <li>
+            <select id="rotate-scope" class="compact-select" aria-label="Escopo da rotação" title="Escolher se a rotação afeta só a camada atual ou todas as camadas">
+              <option value="current">Camada atual</option>
+              <option value="all">Todas</option>
+            </select>
+          </li>
+          <li><button type="button" class="btn-xs" data-action="rotateCCW" title="Girar 90° anti-horário (esquerda)">↺ 90°</button></li>
+          <li><button type="button" class="btn-xs" data-action="rotateCW" title="Girar 90° horário (direita)">↻ 90°</button></li>
         </menu>
       </header>
       <ol class="layer-strip" id="layer-strip"></ol>

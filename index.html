@@ -3,135 +3,193 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Editor de pixel art e sprite stacking 3D no navegador: desenhe por camadas, veja em 360° e exporte PNG para o seu jogo.">
+  <meta name="theme-color" content="#14161b">
   <title>StackStudio Pro — Editor de Sprite Stacking 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f8cff' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 20.5 7 12 11.5 3.5 7Z' fill='%234f8cff'/%3E%3Cpath d='M3.5 12 12 16.5 20.5 12M3.5 17 12 21.5 20.5 17'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/model.js"></script>
   <script defer src="js/view.js"></script>
   <script defer src="js/controller.js"></script>
 </head>
 <body>
+  <svg class="icon-sprite" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20.5 7 12 11.5 3.5 7Z" fill="currentColor" stroke="none"/><path d="M3.5 12 12 16.5 20.5 12M3.5 17 12 21.5 20.5 17"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19Z"/><path d="m14.5 6.5 3 3"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 20-4-4a2 2 0 0 1 0-2.8L13.2 3.5a2 2 0 0 1 2.8 0l4.5 4.5a2 2 0 0 1 0 2.8L11.3 20"/><path d="M20.5 20h-13M8.5 8.2l7.3 7.3"/></symbol>
+    <symbol id="i-bucket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m18.5 11.5-8-8-7.3 7.3a2 2 0 0 0 0 2.8l5.2 5.2a2 2 0 0 0 2.8 0Z"/><path d="m5.5 3 5 5M2.8 12h15"/><path d="M20.5 15c1 1.4 1.8 2.6 1.8 3.7a1.8 1.8 0 0 1-3.6 0c0-1.1.8-2.3 1.8-3.7Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6"/><circle cx="4.7" cy="19.3" r="2" fill="currentColor" stroke="none"/><circle cx="19.3" cy="4.7" r="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-rect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="13" rx="1"/></symbol>
+    <symbol id="i-ellipse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></symbol>
+    <symbol id="i-eyedropper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 6.5 4.5 4.5M11.5 8l4.5 4.5-7.5 7.5H4v-4.5Z"/><path d="m13.8 7.3 2.9-3.2a2.3 2.3 0 0 1 3.2 3.2l-3.2 2.9" fill="currentColor" fill-opacity=".35"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 5 4 4-4 4"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="1.5"/><path d="M15.5 8.5v-3A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 10.5v5.5M14 10.5v5.5"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5v5h5"/><path d="M5 10a7.5 7.5 0 1 1-.6 4.5"/></symbol>
+    <symbol id="i-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 5v5h-5"/><path d="M19 10a7.5 7.5 0 1 0 .6 4.5"/></symbol>
+    <symbol id="i-flip-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v17" stroke-dasharray="2.5 2.5"/><path d="M9 7v10H3.5ZM15 7v10h5.5Z"/></symbol>
+    <symbol id="i-flip-v" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12h17" stroke-dasharray="2.5 2.5"/><path d="M7 9h10V3.5ZM7 15h10v5.5Z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/></symbol>
+    <symbol id="i-onion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="11" height="11" rx="1" stroke-dasharray="2.6 2.2"/><rect x="9" y="9" width="11" height="11" rx="1"/></symbol>
+    <symbol id="i-strip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="8" width="5" height="8" rx=".8"/><rect x="9.5" y="8" width="5" height="8" rx=".8"/><rect x="16.5" y="8" width="5" height="8" rx=".8"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-resize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.5 12.8 10l5.5 1.8-5.5 1.8L11 19l-1.8-5.4-5.5-1.8L9.2 10Z"/><path d="M19 3.5v4M17 5.5h4"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="1.8"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 18.5v-13h6l2 2.5h9v10.5Z"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="1.2"/><path d="M3.5 12h17M9.2 5v14M14.8 5v14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-fill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="13" rx="1" fill="currentColor"/></symbol>
+  </svg>
+
   <header class="topbar">
     <nav class="menubar" aria-label="Menu principal">
-      <strong class="brand">StackStudio <span>PRO</span></strong>
+      <strong class="brand"><svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg>StackStudio <span>PRO</span></strong>
       <menu class="menu-root" role="menubar">
         <li role="none" class="menu-item">
           <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="file">Arquivo</button>
-          <menu role="menu" class="dropdown">
-            <li role="none"><button type="button" role="menuitem" data-action="openNewModal">Novo Projeto... <kbd>Ctrl+N</kbd></button></li>
+          <menu role="menu" class="dropdown" aria-label="Arquivo">
+            <li role="none"><button type="button" role="menuitem" data-action="openNewModal"><span>Novo projeto…</span> <kbd>Ctrl+N</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openProject"><span>Abrir projeto…</span> <kbd>Ctrl+O</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="saveProject"><span>Salvar projeto em arquivo</span> <kbd>Ctrl+S</kbd></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="loadCar">Exemplo: Carro 3D</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="loadHouse">Exemplo: Casa &amp; Árvore</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="importSprite2D"><span>Converter sprite 2D em 3D…</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="importPng"><span>Importar spritesheet PNG…</span></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="importSprite2D">✨ Converter Sprite Comum (2D → 3D)...</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="importPng">Importar Spritesheet PNG...</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="exportPng">Exportar Tira PNG <kbd>Ctrl+S</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openExportModal"><span>Exportar…</span> <kbd>Ctrl+Shift+E</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="exportPng"><span>Exportar tira PNG</span> <kbd>Ctrl+E</kbd></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="loadCar"><span>Exemplo: Carro 3D</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="loadHouse"><span>Exemplo: Casa e Árvore</span></button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
           <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="edit">Editar</button>
-          <menu role="menu" class="dropdown">
-            <li role="none"><button type="button" role="menuitem" data-action="undo">Desfazer <kbd data-key-hint="undo"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="redo">Refazer <kbd data-key-hint="redo"></kbd></button></li>
+          <menu role="menu" class="dropdown" aria-label="Editar">
+            <li role="none"><button type="button" role="menuitem" data-action="undo"><span>Desfazer</span> <kbd data-key-hint="undo"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="redo"><span>Refazer</span> <kbd data-key-hint="redo"></kbd></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="clearSlice">Limpar Fatia Atual</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="clearAll">Limpar Volume Inteiro</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="cutSlice"><span>Recortar fatia</span> <kbd>Ctrl+X</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="copySlice"><span>Copiar fatia</span> <kbd>Ctrl+C</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="pasteSlice"><span>Colar na fatia</span> <kbd>Ctrl+V</kbd></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="openResizeModal">Redimensionar / Refatiar... <kbd>Ctrl+R</kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="openShortcuts">Personalizar Atalhos...</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="clearSlice"><span>Limpar fatia atual</span> <kbd>Del</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="clearAll"><span>Limpar volume inteiro</span></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openResizeModal"><span>Redimensionar / Refatiar…</span> <kbd>Ctrl+R</kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="openShortcuts"><span>Personalizar atalhos…</span> <kbd>?</kbd></button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
           <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="layers">Camadas</button>
-          <menu role="menu" class="dropdown">
-            <li role="none"><button type="button" role="menuitem" data-action="addLayer">Nova Camada (Topo)</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="duplicateLayer">Duplicar Camada Atual</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="deleteLayer">Excluir Camada Atual</button></li>
+          <menu role="menu" class="dropdown" aria-label="Camadas">
+            <li role="none"><button type="button" role="menuitem" data-action="addLayer"><span>Nova camada acima</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="duplicateLayer"><span>Duplicar camada</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="deleteLayer"><span>Excluir camada</span></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="moveLayerDown">Mover p/ Base (←)</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="moveLayerUp">Mover p/ Topo (→)</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="moveLayerDown"><span>Mover para a base</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="moveLayerUp"><span>Mover para o topo</span></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="rotateCurrentCCW">Girar Camada Atual 90° ↺</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="rotateCurrentCW">Girar Camada Atual 90° ↻</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="rotateAllCCW">Girar Todas as Camadas 90° ↺</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="rotateAllCW">Girar Todas as Camadas 90° ↻</button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateCurrentCCW"><span>Girar fatia 90° anti-horário</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateCurrentCW"><span>Girar fatia 90° horário</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateAllCCW"><span>Girar todas 90° anti-horário</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="rotateAllCW"><span>Girar todas 90° horário</span></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="flipCurrentH"><span>Inverter fatia na horizontal</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="flipCurrentV"><span>Inverter fatia na vertical</span></button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
-          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="view">Vista / Eixo</button>
-          <menu role="menu" class="dropdown">
-            <li role="none"><button type="button" role="menuitem" data-axis="top">Topo / Base (Z) <kbd data-key-hint="axisTop"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-axis="front">Frente (Y) <kbd data-key-hint="axisFront"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-axis="back">Trás (-Y) <kbd data-key-hint="axisBack"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-axis="left">Lado Esquerdo (X) <kbd data-key-hint="axisLeft"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-axis="right">Lado Direito (-X) <kbd data-key-hint="axisRight"></kbd></button></li>
+          <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="view">Vista</button>
+          <menu role="menu" class="dropdown" aria-label="Vista">
+            <li role="none"><button type="button" role="menuitemradio" data-axis="top" aria-checked="false"><span>Topo / Base (Z)</span> <kbd data-key-hint="axisTop"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitemradio" data-axis="front" aria-checked="false"><span>Frente (Y)</span> <kbd data-key-hint="axisFront"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitemradio" data-axis="back" aria-checked="false"><span>Trás (-Y)</span> <kbd data-key-hint="axisBack"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitemradio" data-axis="left" aria-checked="false"><span>Lado esquerdo (X)</span> <kbd data-key-hint="axisLeft"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitemradio" data-axis="right" aria-checked="false"><span>Lado direito (-X)</span> <kbd data-key-hint="axisRight"></kbd></button></li>
             <li role="none"><hr></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleStripMode">Modo Tira Lado a Lado <kbd data-key-hint="stripMode"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleGrid">Grade de Pixels <kbd data-key-hint="toggleGrid"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleOnion">Onion Skin <kbd data-key-hint="onionSkin"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="cycleBgTheme">Alternar Fundo (Visibilidade)</button></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleStripMode" data-check="stripMode" aria-checked="false"><span>Todas as fatias lado a lado</span> <kbd data-key-hint="stripMode"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleGrid" data-check="showGrid" aria-checked="false"><span>Grade de pixels</span> <kbd data-key-hint="toggleGrid"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleOnion" data-check="onionSkin" aria-checked="false"><span>Onion skin</span> <kbd data-key-hint="onionSkin"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="cycleBgTheme"><span>Alternar cor de fundo</span></button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
           <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="preview3d">3D</button>
-          <menu role="menu" class="dropdown">
-            <li role="none"><button type="button" role="menuitem" data-action="toggleAutoRotate">Auto-Girar 360° <kbd data-key-hint="autoRotate"></kbd></button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleShading">Sombreamento por Altura</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleCubeMode">Visualização em Cubos 3D</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleSliceGuide">Retângulo da Camada Ativa</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="toggleSlicePulse">Brilho Azul na Camada Ativa</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="reset3DCamera">Centralizar Câmera 3D</button></li>
+          <menu role="menu" class="dropdown" aria-label="3D">
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleAutoRotate" data-check="autoRotate3D" aria-checked="false"><span>Girar automaticamente</span> <kbd data-key-hint="autoRotate"></kbd></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleCubeMode" data-check="cubeMode3D" aria-checked="false"><span>Mostrar como cubos</span></button></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleShading" data-check="shading3D" aria-checked="false"><span>Sombreamento</span></button></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleSliceGuide" data-check="showSliceGuide3D" aria-checked="false"><span>Guia da fatia ativa</span></button></li>
+            <li role="none"><button type="button" role="menuitemcheckbox" data-action="toggleSlicePulse" data-check="pulseSlice3D" aria-checked="false"><span>Brilho na fatia ativa</span></button></li>
+            <li role="none"><hr></li>
+            <li role="none"><button type="button" role="menuitem" data-action="reset3DCamera"><span>Centralizar câmera 3D</span></button></li>
           </menu>
         </li>
         <li role="none" class="menu-item">
           <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="window">Janela</button>
-          <menu role="menu" class="dropdown">
-            <li role="none"><button type="button" role="menuitem" data-action="reset2DCamera">Centralizar Editor 2D</button></li>
-            <li role="none"><button type="button" role="menuitem" data-action="resetLayout">Restaurar Painéis Padrão</button></li>
+          <menu role="menu" class="dropdown" aria-label="Janela">
+            <li role="none"><button type="button" role="menuitem" data-action="fitAll"><span>Enquadrar 2D e 3D</span> <kbd data-key-hint="fitView"></kbd></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="reset2DCamera"><span>Centralizar editor 2D</span></button></li>
+            <li role="none"><button type="button" role="menuitem" data-action="resetLayout"><span>Restaurar painéis padrão</span></button></li>
           </menu>
         </li>
       </menu>
-      <button type="button" class="btn-accent btn-sm" data-action="exportPng" title="Exportar PNG (até 26 camadas por linha)">Exportar PNG</button>
+
+      <label class="project-name" title="Nome do projeto">
+        <span class="sr-only">Nome do projeto</span>
+        <input type="text" id="project-name" maxlength="60" value="Sem título" autocomplete="off" spellcheck="false">
+      </label>
+      <output id="save-state" class="save-state"></output>
+
+      <fieldset class="menubar-actions">
+        <legend class="sr-only">Histórico e exportação</legend>
+        <button type="button" class="btn-icon" id="btn-undo" data-action="undo" title="Desfazer" aria-label="Desfazer"><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
+        <button type="button" class="btn-icon" id="btn-redo" data-action="redo" title="Refazer" aria-label="Refazer"><svg class="icon" aria-hidden="true"><use href="#i-redo"/></svg></button>
+        <button type="button" class="btn-accent btn-sm" data-action="openExportModal"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Exportar</button>
+      </fieldset>
     </nav>
 
-    <section class="options-bar" aria-label="Opções rápidas da ferramenta">
-      <fieldset class="opt-group" aria-label="Eixo de edição">
-        <legend class="sr-only">Eixo de edição</legend>
-        <button type="button" class="chip" data-axis="top" title="Topo / Base (Z)">Topo/Base</button>
-        <button type="button" class="chip" data-axis="front" title="Frente (Y)">Frente</button>
-        <button type="button" class="chip" data-axis="back" title="Trás (-Y)">Trás</button>
-        <button type="button" class="chip" data-axis="left" title="Lado Esquerdo (X)">Lado Esq</button>
-        <button type="button" class="chip" data-axis="right" title="Lado Direito (-X)">Lado Dir</button>
-      </fieldset>
-
-      <fieldset class="opt-group" aria-label="Controle de fatia">
-        <legend class="sr-only">Fatia atual</legend>
-        <button type="button" class="btn-icon" data-action="prevSlice" title="Fatia anterior">◀</button>
-        <label class="inline-field">
-          <span>Fatia</span>
-          <input type="range" id="slice-slider" min="0" max="11" value="0">
-          <output id="slice-output">1 / 12</output>
-        </label>
-        <button type="button" class="btn-icon" data-action="nextSlice" title="Próxima fatia">▶</button>
-      </fieldset>
-
-      <fieldset class="opt-group" aria-label="Opções de pincel e visualização">
-        <legend class="sr-only">Pincel e visualização</legend>
-        <label class="inline-field">
+    <section class="options-bar" aria-label="Opções da ferramenta e da visualização">
+      <fieldset class="opt-group">
+        <legend class="sr-only">Opções da ferramenta</legend>
+        <output id="tool-name" class="tool-name">Lápis</output>
+        <label class="inline-field" id="brush-field" title="Tamanho do pincel">
           <span>Pincel</span>
-          <input type="number" id="brush-size" min="1" max="4" value="1">
+          <input type="range" id="brush-size" min="1" max="8" value="1">
+          <output id="brush-output">1px</output>
         </label>
-        <button type="button" class="chip" id="btn-strip-mode" data-action="toggleStripMode">Tira Lado a Lado</button>
-        <button type="button" class="chip" id="btn-mirror-x" data-action="toggleMirrorX">Espelho X</button>
-        <button type="button" class="chip" id="btn-mirror-y" data-action="toggleMirrorY">Espelho Y</button>
-        <button type="button" class="chip" id="btn-onion" data-action="toggleOnion">Onion Skin</button>
-        <label class="inline-field onion-alpha-field" title="Intensidade do Onion Skin">
-          <input type="range" id="onion-alpha" min="25" max="85" step="5" value="58" aria-label="Opacidade do Onion Skin">
+        <button type="button" class="chip" id="btn-shape-fill" data-action="toggleShapeFill" title="Desenhar a forma preenchida" hidden><svg class="icon" aria-hidden="true"><use href="#i-fill"/></svg>Preencher</button>
+      </fieldset>
+
+      <fieldset class="opt-group">
+        <legend class="sr-only">Espelho</legend>
+        <button type="button" class="chip" id="btn-mirror-x" data-action="toggleMirrorX" aria-label="Espelho X"><svg class="icon" aria-hidden="true"><use href="#i-flip-h"/></svg>Espelho X</button>
+        <button type="button" class="chip" id="btn-mirror-y" data-action="toggleMirrorY" aria-label="Espelho Y"><svg class="icon" aria-hidden="true"><use href="#i-flip-v"/></svg>Espelho Y</button>
+      </fieldset>
+
+      <fieldset class="opt-group">
+        <legend class="sr-only">Visualização do editor</legend>
+        <button type="button" class="chip" id="btn-onion" data-action="toggleOnion"><svg class="icon" aria-hidden="true"><use href="#i-onion"/></svg>Onion skin</button>
+        <label class="inline-field onion-alpha-field" title="Intensidade do onion skin">
+          <input type="range" id="onion-alpha" min="25" max="85" step="5" value="58" aria-label="Intensidade do onion skin">
           <output id="onion-alpha-output">58%</output>
         </label>
-        <button type="button" class="chip" id="btn-grid" data-action="toggleGrid">Grade</button>
-        <label class="inline-field" title="Cor de fundo do editor e visualizador">
+        <button type="button" class="chip" id="btn-grid" data-action="toggleGrid"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Grade</button>
+        <button type="button" class="chip" id="btn-strip-mode" data-action="toggleStripMode"><svg class="icon" aria-hidden="true"><use href="#i-strip"/></svg>Lado a lado</button>
+        <label class="inline-field" title="Cor de fundo do editor e do visualizador">
           <span>Fundo</span>
-          <select id="bg-theme-select" class="compact-select" aria-label="Fundo do editor e visualizador">
+          <select id="bg-theme-select" class="compact-select" aria-label="Fundo do editor e do visualizador">
             <option value="neutral">Neutro</option>
             <option value="light">Claro</option>
             <option value="dark">Escuro</option>
@@ -140,12 +198,11 @@
         </label>
       </fieldset>
 
-      <fieldset class="opt-group opt-right" aria-label="Atalhos e projeto">
-        <legend class="sr-only">Atalhos e projeto</legend>
-        <button type="button" class="chip chip-highlight" data-action="openSprite2DAction" title="Converter um sprite 2D comum em camadas 3D de baixo para cima">✨ Sprite 2D → 3D</button>
-        <button type="button" class="chip" data-action="openNewModal">Novo (L×A×Z)</button>
-        <button type="button" class="chip" data-action="openResizeModal" title="Redimensionar ou refatiar PNG atual (Ctrl+R)">⤢ Redimensionar</button>
-        <button type="button" class="chip" data-action="openShortcuts">⌨ Atalhos</button>
+      <fieldset class="opt-group opt-right">
+        <legend class="sr-only">Projeto</legend>
+        <button type="button" class="chip chip-highlight" data-action="openSprite2DAction" title="Transformar um sprite 2D comum em camadas 3D"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>Sprite 2D → 3D</button>
+        <button type="button" class="chip" data-action="openResizeModal" title="Redimensionar ou refatiar o projeto (Ctrl+R)"><svg class="icon" aria-hidden="true"><use href="#i-resize"/></svg>Redimensionar</button>
+        <button type="button" class="btn-icon" data-action="openShortcuts" title="Atalhos (?)" aria-label="Atalhos (?)"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
       </fieldset>
     </section>
   </header>
@@ -153,50 +210,18 @@
   <main class="workspace" id="workspace">
     <aside class="toolbar-panel" aria-label="Ferramentas de desenho">
       <menu class="tool-list">
-        <li><button type="button" class="tool-btn" data-tool="pencil" aria-label="Lápis" title="Lápis (Botão direito apaga)">✎</button></li>
-        <li>
-          <button type="button" class="tool-btn" data-tool="eraser" aria-label="Borracha" title="Borracha">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8L13.9 2.7a2 2 0 0 1 2.8 0l4.6 4.6a2 2 0 0 1 0 2.8L11 20.4"/>
-              <path d="M21 21H7"/>
-              <path d="m6.5 10.5 7 7" />
-              <path d="M7.2 11.2 3.3 15.1a1.2 1.2 0 0 0 0 1.7l3.9 3.9a1.2 1.2 0 0 0 1.7 0l3.9-3.9Z" fill="currentColor" fill-opacity="0.32" stroke="none"/>
-            </svg>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="tool-btn" data-tool="bucket" aria-label="Balde de Tinta" title="Balde de Tinta">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2a2 2 0 0 0 2.8 0L19 11Z"/>
-              <path d="m5 2 5 5"/>
-              <path d="M2 13h15"/>
-              <path d="M20 15.5c1.1 1.4 2 2.8 2 4a2 2 0 1 1-4 0c0-1.2.9-2.6 2-4Z" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="tool-btn" data-tool="line" aria-label="Linha" title="Linha">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="6.5" y1="17.5" x2="17.5" y2="6.5"/>
-              <circle cx="5" cy="19" r="2.2" fill="currentColor" stroke="none"/>
-              <circle cx="19" cy="5" r="2.2" fill="currentColor" stroke="none"/>
-            </svg>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="tool-btn" data-tool="eyedropper" aria-label="Conta-Gotas" title="Conta-Gotas (ou segure Alt)">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m14.2 5.8 4 4"/>
-              <path d="m17.1 2.9 4 4a2.2 2.2 0 0 1 0 3.1l-2.3 2.3-7.1-7.1L14 2.9a2.2 2.2 0 0 1 3.1 0Z" fill="currentColor" fill-opacity="0.32"/>
-              <path d="m15.2 12.8-7.4 7.4L4 21l.8-3.8 7.4-7.4"/>
-            </svg>
-          </button>
-        </li>
+        <li><button type="button" class="tool-btn" data-tool="pencil" aria-label="Lápis" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg></button></li>
+        <li><button type="button" class="tool-btn" data-tool="eraser" aria-label="Borracha" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-eraser"/></svg></button></li>
+        <li><button type="button" class="tool-btn" data-tool="bucket" aria-label="Balde de Tinta" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-bucket"/></svg></button></li>
+        <li><button type="button" class="tool-btn" data-tool="line" aria-label="Linha" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-line"/></svg></button></li>
+        <li><button type="button" class="tool-btn" data-tool="rect" aria-label="Retângulo" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-rect"/></svg></button></li>
+        <li><button type="button" class="tool-btn" data-tool="ellipse" aria-label="Elipse" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-ellipse"/></svg></button></li>
+        <li><button type="button" class="tool-btn" data-tool="eyedropper" aria-label="Conta-Gotas" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-eyedropper"/></svg></button></li>
       </menu>
 
       <hr class="tool-divider">
 
-      <fieldset class="color-picker-group" aria-label="Cor ativa">
+      <fieldset class="color-picker-group">
         <legend class="sr-only">Cor ativa</legend>
         <label class="color-swatch-input" title="Cor principal">
           <input type="color" id="primary-color" value="#e63946">
@@ -209,32 +234,56 @@
     <hr class="resizer resizer-v" role="separator" aria-orientation="vertical" tabindex="0" data-resize="left" aria-label="Redimensionar barra de ferramentas">
 
     <section class="editor-stage" aria-label="Editor de pixel art">
-      <header class="panel-header">
-        <h1 class="panel-title" id="editor-title">Editor 2D — Topo / Base (Z)</h1>
-        <output id="zoom-output" class="badge">100%</output>
+      <header class="panel-header stage-header">
+        <h1 class="sr-only" id="editor-title">Editor 2D — Topo / Base (Z)</h1>
+        <menu class="segmented" aria-label="Vista de edição">
+          <li><button type="button" data-axis="top" title="Topo / Base (Z)">Topo</button></li>
+          <li><button type="button" data-axis="front" title="Frente (Y)">Frente</button></li>
+          <li><button type="button" data-axis="back" title="Trás (-Y)">Trás</button></li>
+          <li><button type="button" data-axis="left" title="Lado esquerdo (X)">Esquerda</button></li>
+          <li><button type="button" data-axis="right" title="Lado direito (-X)">Direita</button></li>
+        </menu>
+
+        <fieldset class="slice-nav">
+          <legend class="sr-only">Fatia atual</legend>
+          <button type="button" class="btn-icon" id="btn-prev-slice" data-action="prevSlice" title="Fatia anterior" aria-label="Fatia anterior"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <label class="inline-field">
+            <span>Fatia</span>
+            <input type="range" id="slice-slider" min="0" max="11" value="0">
+            <output id="slice-output">1 / 12</output>
+          </label>
+          <button type="button" class="btn-icon" id="btn-next-slice" data-action="nextSlice" title="Próxima fatia" aria-label="Próxima fatia"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </fieldset>
+
+        <fieldset class="zoom-nav">
+          <legend class="sr-only">Zoom do editor</legend>
+          <button type="button" class="btn-icon" data-action="zoomOut2D" title="Diminuir zoom" aria-label="Diminuir zoom"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+          <output id="zoom-output">100%</output>
+          <button type="button" class="btn-icon" data-action="zoomIn2D" title="Aumentar zoom" aria-label="Aumentar zoom"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <button type="button" class="btn-icon" data-action="reset2DCamera" title="Enquadrar no editor" aria-label="Enquadrar no editor"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+        </fieldset>
       </header>
       <figure class="canvas-viewport" id="editor-viewport">
-        <canvas id="editor-canvas"></canvas>
-        <figcaption class="viewport-hint">Scroll: Zoom • Espaço + Arrastar: Mover • Alt: Conta-Gotas • Botão Dir. (Lápis): Apagar</figcaption>
+        <canvas id="editor-canvas" aria-label="Área de desenho da fatia atual"></canvas>
       </figure>
     </section>
 
     <hr class="resizer resizer-v" role="separator" aria-orientation="vertical" tabindex="0" data-resize="right" aria-label="Redimensionar painel direito">
 
     <aside class="inspector-panel" id="inspector-panel" aria-label="Visualizador 3D e paleta">
-      <section class="preview-section" aria-label="Visualizador 3D Sprite Stacking">
+      <section class="preview-section" id="preview-section" aria-label="Visualizador 3D">
         <header class="panel-header">
-          <h2 class="panel-title">Visualizador 360°</h2>
+          <h2 class="panel-title">Visualizador 3D</h2>
           <menu class="inline-actions">
-            <li><button type="button" class="btn-xs" id="btn-bg-theme" data-action="cycleBgTheme" title="Alternar fundo de contraste">◐ Neutro</button></li>
-            <li><button type="button" class="btn-xs" id="btn-autorotate" data-action="toggleAutoRotate">↻ Girar</button></li>
-            <li><button type="button" class="btn-xs" data-action="reset3DCamera" title="Centralizar câmera 3D">⌖</button></li>
+            <li><button type="button" class="btn-icon" data-action="rotate3DLeft" title="Girar 45° para a esquerda" aria-label="Girar 45° para a esquerda"><svg class="icon" aria-hidden="true"><use href="#i-ccw"/></svg></button></li>
+            <li><button type="button" class="btn-icon" data-action="rotate3DRight" title="Girar 45° para a direita" aria-label="Girar 45° para a direita"><svg class="icon" aria-hidden="true"><use href="#i-cw"/></svg></button></li>
+            <li><button type="button" class="btn-xs" id="btn-autorotate" data-action="toggleAutoRotate" title="Girar automaticamente">Auto-girar</button></li>
+            <li><button type="button" class="btn-icon" data-action="reset3DCamera" title="Centralizar câmera 3D" aria-label="Centralizar câmera 3D"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button></li>
           </menu>
         </header>
 
         <figure class="preview-viewport" id="preview-viewport">
-          <canvas id="preview-canvas"></canvas>
-          <figcaption class="viewport-hint">Arraste: Girar 360° • Espaço + Arraste: Mover • Scroll: Zoom</figcaption>
+          <canvas id="preview-canvas" aria-label="Modelo em 3D. Arraste para girar, clique para ir até a fatia"></canvas>
         </figure>
 
         <form class="preview-controls" onsubmit="return false">
@@ -245,26 +294,22 @@
           </label>
           <label class="slider-row">
             <span>Inclinação</span>
-            <input type="range" id="ctrl-pitch" min="0.25" max="1" step="0.02" value="0.56">
+            <input type="range" id="ctrl-pitch" min="0.25" max="1" step="0.01" value="0.56">
             <output id="out-pitch">56%</output>
           </label>
-          <fieldset class="checkbox-group">
-            <legend class="sr-only">Opções de renderização 3D</legend>
-            <label class="checkbox-row" title="Simula os voxels como cubos 3D para facilitar visualizar cada camada">
-              <input type="checkbox" id="ctrl-cube-mode" checked>
-              <span>Cubos 3D</span>
+          <fieldset class="toggle-group">
+            <legend class="sr-only">Opções do visualizador</legend>
+            <label class="toggle" title="Mostra cada voxel como um cubo">
+              <input type="checkbox" id="ctrl-cube-mode" checked><span>Cubos</span>
             </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="ctrl-shading" checked>
-              <span>Sombreamento</span>
+            <label class="toggle" title="Escurece as laterais e as camadas de baixo">
+              <input type="checkbox" id="ctrl-shading" checked><span>Sombra</span>
             </label>
-            <label class="checkbox-row" title="Exibe um retângulo semitransparente envolvendo a camada selecionada no 3D">
-              <input type="checkbox" id="ctrl-slice-guide" checked>
-              <span>Retângulo camada</span>
+            <label class="toggle" title="Contorna a fatia ativa no modelo">
+              <input type="checkbox" id="ctrl-slice-guide" checked><span>Guia</span>
             </label>
-            <label class="checkbox-row" title="Faz os cubos da camada selecionada piscarem lentamente em azul no 3D">
-              <input type="checkbox" id="ctrl-slice-pulse" checked>
-              <span>Brilho azul</span>
+            <label class="toggle" title="Faz a fatia ativa pulsar em azul">
+              <input type="checkbox" id="ctrl-slice-pulse" checked><span>Brilho</span>
             </label>
           </fieldset>
         </form>
@@ -275,7 +320,15 @@
       <section class="palette-section" aria-label="Paleta de cores">
         <header class="panel-header">
           <h2 class="panel-title">Paleta</h2>
-          <button type="button" class="btn-xs" data-action="addPaletteColor">+ Salvar cor</button>
+          <menu class="inline-actions">
+            <li>
+              <select id="palette-select" class="compact-select" aria-label="Trocar paleta">
+                <option value="" selected>Trocar…</option>
+                <option value="used">Cores do modelo</option>
+              </select>
+            </li>
+            <li><button type="button" class="btn-icon" data-action="addPaletteColor" title="Salvar a cor atual na paleta" aria-label="Salvar a cor atual na paleta"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></li>
+          </menu>
         </header>
         <menu class="palette-grid" id="palette-grid"></menu>
       </section>
@@ -283,24 +336,26 @@
 
     <hr class="resizer resizer-h" role="separator" aria-orientation="horizontal" tabindex="0" data-resize="bottom" aria-label="Redimensionar tira de camadas">
 
-    <section class="strip-panel" aria-label="Tira de camadas da Base até o Topo">
+    <section class="strip-panel" aria-label="Camadas, da base até o topo">
       <header class="panel-header">
-        <h2 class="panel-title">Tira Única: Base (Esquerda) → Topo (Direita)</h2>
+        <h2 class="panel-title">Camadas <small>base → topo, arraste para reordenar</small></h2>
         <menu class="inline-actions">
-          <li><button type="button" class="btn-xs" data-action="addLayer">+ Camada</button></li>
-          <li><button type="button" class="btn-xs" data-action="duplicateLayer">Duplicar</button></li>
-          <li><button type="button" class="btn-xs" data-action="moveLayerDown" title="Mover para Base">←</button></li>
-          <li><button type="button" class="btn-xs" data-action="moveLayerUp" title="Mover para Topo">→</button></li>
-          <li><button type="button" class="btn-xs btn-danger" data-action="deleteLayer">Excluir</button></li>
+          <li><button type="button" class="btn-xs" data-action="addLayer" title="Nova camada vazia acima da atual"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Camada</button></li>
+          <li><button type="button" class="btn-icon" data-action="duplicateLayer" title="Duplicar camada" aria-label="Duplicar camada"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></li>
+          <li><button type="button" class="btn-icon" data-action="moveLayerDown" title="Mover para a base" aria-label="Mover para a base"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg></button></li>
+          <li><button type="button" class="btn-icon" data-action="moveLayerUp" title="Mover para o topo" aria-label="Mover para o topo"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></li>
+          <li><button type="button" class="btn-icon btn-danger" data-action="deleteLayer" title="Excluir camada" aria-label="Excluir camada"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></li>
           <li class="action-sep" aria-hidden="true"></li>
           <li>
-            <select id="rotate-scope" class="compact-select" aria-label="Escopo da rotação" title="Escolher se a rotação afeta só a camada atual ou todas as camadas">
-              <option value="current">Camada atual</option>
-              <option value="all">Todas</option>
+            <select id="rotate-scope" class="compact-select" aria-label="Onde aplicar girar e inverter" title="Onde aplicar girar e inverter">
+              <option value="current">Só a fatia atual</option>
+              <option value="all">Todas as fatias</option>
             </select>
           </li>
-          <li><button type="button" class="btn-xs" data-action="rotateCCW" title="Girar 90° anti-horário (esquerda)">↺ 90°</button></li>
-          <li><button type="button" class="btn-xs" data-action="rotateCW" title="Girar 90° horário (direita)">↻ 90°</button></li>
+          <li><button type="button" class="btn-icon" data-action="rotateCCW" title="Girar 90° anti-horário" aria-label="Girar 90° anti-horário"><svg class="icon" aria-hidden="true"><use href="#i-ccw"/></svg></button></li>
+          <li><button type="button" class="btn-icon" data-action="rotateCW" title="Girar 90° horário" aria-label="Girar 90° horário"><svg class="icon" aria-hidden="true"><use href="#i-cw"/></svg></button></li>
+          <li><button type="button" class="btn-icon" data-action="flipH" title="Inverter na horizontal" aria-label="Inverter na horizontal"><svg class="icon" aria-hidden="true"><use href="#i-flip-h"/></svg></button></li>
+          <li><button type="button" class="btn-icon" data-action="flipV" title="Inverter na vertical" aria-label="Inverter na vertical"><svg class="icon" aria-hidden="true"><use href="#i-flip-v"/></svg></button></li>
         </menu>
       </header>
       <ol class="layer-strip" id="layer-strip"></ol>
@@ -308,10 +363,9 @@
   </main>
 
   <footer class="statusbar">
-    <output id="status-coords">X: — Y: — Z: —</output>
-    <button type="button" id="status-dims" class="status-dims-btn" data-action="openResizeModal" title="Clique para redimensionar ou refatiar o projeto atual">16 × 24 × 12</button>
-    <output id="status-tool">Ferramenta: Lápis</output>
-    <small id="status-hint">Segure Espaço + arraste no 3D para mover • Sem Espaço gira 360°</small>
+    <output id="status-coords">X —  Y —  Z —</output>
+    <button type="button" id="status-dims" class="status-dims-btn" data-action="openResizeModal" title="Redimensionar ou refatiar o projeto">16 × 24 × 12</button>
+    <output id="status-hint" class="status-hint"></output>
     <a
       class="github-link"
       href="https://github.com/Matheusduar1"
@@ -327,63 +381,148 @@
     </a>
   </footer>
 
-  <dialog id="modal-new" class="modal">
+  <aside id="toasts" class="toasts" role="status" aria-live="polite" popover="manual"></aside>
+
+  <aside id="drop-overlay" class="drop-overlay" hidden>
+    <section data-drop="sheet">
+      <svg class="icon" aria-hidden="true"><use href="#i-sheet"/></svg>
+      <strong>Importar spritesheet</strong>
+      <small>A imagem já tem as camadas lado a lado</small>
+    </section>
+    <section data-drop="sprite">
+      <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>
+      <strong>Converter sprite 2D em 3D</strong>
+      <small>A imagem é um desenho comum, visto de frente</small>
+    </section>
+  </aside>
+
+  <dialog id="modal-new" class="modal modal-lg" aria-labelledby="new-title">
     <form method="dialog" id="form-new-project">
       <header class="modal-header">
-        <h2>Novo Projeto de Sprite Stacking</h2>
-        <button type="button" class="btn-icon" data-close-modal="modal-new" aria-label="Fechar">✕</button>
+        <h2 id="new-title">Novo projeto</h2>
+        <button type="button" class="btn-icon btn-quiet" data-close-modal="modal-new" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
 
-      <fieldset class="modal-grid">
-        <legend>Dimensões do Volume (em pixels)</legend>
-        <label>
-          <span>Largura (X)</span>
-          <input type="number" id="new-width" min="1" max="128" value="16" required>
-        </label>
-        <label>
-          <span>Altura (Y)</span>
-          <input type="number" id="new-height" min="1" max="128" value="16" required>
-        </label>
-        <label>
-          <span>Camadas Base→Topo (Z)</span>
-          <input type="number" id="new-depth" min="1" value="12" required>
-        </label>
+      <fieldset class="new-blank">
+        <legend>Em branco</legend>
+        <section class="modal-grid">
+          <label>
+            <span>Largura (X)</span>
+            <input type="number" id="new-width" autofocus min="1" max="128" value="16" required>
+          </label>
+          <label>
+            <span>Altura (Y)</span>
+            <input type="number" id="new-height" min="1" max="128" value="16" required>
+          </label>
+          <label>
+            <span>Camadas (Z)</span>
+            <input type="number" id="new-depth" min="1" value="16" required>
+          </label>
+        </section>
+        <section class="new-blank-actions">
+          <button type="button" class="btn-xs" data-new-preset="16">16³</button>
+          <button type="button" class="btn-xs" data-new-preset="24">24³</button>
+          <button type="button" class="btn-xs" data-new-preset="32">32³</button>
+          <button type="button" class="btn-xs" data-new-preset="48">48³</button>
+          <button type="submit" class="btn-accent">Criar em branco</button>
+        </section>
       </fieldset>
 
-      <fieldset class="modal-presets">
-        <legend>Ou comece a partir de um modelo pronto</legend>
-        <button type="button" class="btn-secondary" data-action="loadCarAndClose">🚗 Carro 3D (16×24×12)</button>
-        <button type="button" class="btn-secondary" data-action="loadHouseAndClose">🏠 Casa &amp; Árvore (16×16×14)</button>
-        <button type="button" class="btn-secondary btn-highlight" data-action="importSprite2DAndClose">✨ Converter Sprite Comum (Baixo → Cima)</button>
-        <button type="button" class="btn-secondary" data-action="importPngAndClose">📂 Importar Spritesheet PNG</button>
+      <fieldset class="start-cards">
+        <legend>Ou comece por um exemplo ou arquivo</legend>
+        <button type="button" class="start-card" data-action="loadCarAndClose">
+          <canvas id="thumb-car" width="240" height="150" aria-hidden="true"></canvas>
+          <strong>Carro 3D</strong><small>16 × 24 × 12</small>
+        </button>
+        <button type="button" class="start-card" data-action="loadHouseAndClose">
+          <canvas id="thumb-house" width="240" height="150" aria-hidden="true"></canvas>
+          <strong>Casa e Árvore</strong><small>16 × 16 × 14</small>
+        </button>
+        <button type="button" class="start-row" data-action="importSprite2DAndClose">
+          <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg><strong>Converter sprite 2D em 3D</strong><small>Um desenho comum vira volume</small>
+        </button>
+        <button type="button" class="start-row" data-action="importPngAndClose">
+          <svg class="icon" aria-hidden="true"><use href="#i-sheet"/></svg><strong>Importar spritesheet PNG</strong><small>Camadas já fatiadas em grade</small>
+        </button>
+        <button type="button" class="start-row" data-action="openProjectAndClose">
+          <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><strong>Abrir projeto</strong><small>Arquivo .stack.json salvo antes</small>
+        </button>
+      </fieldset>
+    </form>
+  </dialog>
+
+  <dialog id="modal-export" class="modal modal-lg" aria-labelledby="export-title">
+    <form method="dialog" id="form-export">
+      <header class="modal-header">
+        <h2 id="export-title">Exportar PNG</h2>
+        <button type="button" class="btn-icon btn-quiet" data-close-modal="modal-export" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
+
+      <fieldset class="export-kinds">
+        <legend class="sr-only">O que exportar</legend>
+        <label><input type="radio" name="export-kind" value="strip" checked autofocus><strong>Tira de camadas</strong><small>Para empilhar na engine do jogo</small></label>
+        <label><input type="radio" name="export-kind" value="rotation"><strong>Rotação 360°</strong><small>Quadros prontos de cada direção</small></label>
+        <label><input type="radio" name="export-kind" value="current"><strong>Vista atual</strong><small>O modelo como está no 3D</small></label>
+      </fieldset>
+
+      <figure class="export-preview"><canvas id="export-canvas" aria-label="Prévia da exportação"></canvas></figure>
+      <output id="export-info" class="sheet-info-badge"></output>
+
+      <fieldset class="modal-grid">
+        <legend>Ajustes</legend>
+        <label>
+          <span>Escala</span>
+          <select id="export-scale">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="3">3×</option>
+            <option value="4">4×</option>
+            <option value="6">6×</option>
+            <option value="8">8×</option>
+          </select>
+        </label>
+        <label id="export-columns-field">
+          <span>Camadas por linha</span>
+          <input type="number" id="export-columns" min="1" max="1024" value="26">
+        </label>
+        <label id="export-frames-field" hidden>
+          <span>Direções</span>
+          <select id="export-frames">
+            <option value="4">4</option>
+            <option value="8">8</option>
+            <option value="16" selected>16</option>
+            <option value="32">32</option>
+            <option value="64">64</option>
+          </select>
+        </label>
       </fieldset>
 
       <footer class="modal-footer">
-        <button type="button" class="btn-ghost" data-close-modal="modal-new">Continuar Atual</button>
-        <button type="submit" class="btn-accent">Criar em Branco</button>
+        <button type="button" class="btn-ghost" data-close-modal="modal-export">Cancelar</button>
+        <button type="submit" class="btn-accent" id="export-submit"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Baixar PNG</button>
       </footer>
     </form>
   </dialog>
 
-  <dialog id="modal-resize" class="modal modal-live-left">
+  <dialog id="modal-resize" class="modal modal-live" aria-labelledby="resize-title">
     <form method="dialog" id="form-resize-project">
       <header class="modal-header">
-        <h2>Redimensionar / Refatiar Projeto</h2>
-        <button type="button" class="btn-icon" data-close-modal="modal-resize" aria-label="Fechar">✕</button>
+        <h2 id="resize-title">Redimensionar / Refatiar</h2>
+        <button type="button" class="btn-icon btn-quiet" data-close-modal="modal-resize" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
 
       <p class="modal-note">
-        Prévia ao vivo no <strong>Visualizador 360°</strong> ao lado • Dimensão inicial: <strong id="resize-current-dims">16 × 24 × 12</strong>
+        A prévia aparece no visualizador 3D, que continua livre para girar. Tamanho original: <strong id="resize-current-dims">16 × 24 × 12</strong>
       </p>
 
       <fieldset class="resize-options">
-        <legend>Modo de Redimensionamento</legend>
+        <legend>Modo</legend>
         <label class="field-stack">
           <span>Como aplicar as novas dimensões</span>
-          <select id="resize-mode">
-            <option value="reslice">Refatiar Spritesheet PNG (Linha a linha: Esq → Dir, depois a linha de baixo)</option>
-            <option value="canvas">Manter pixels (Expandir / Recortar volume 3D)</option>
-            <option value="scale">Escalar pixel art (Esticar / Reduzir sem borrar)</option>
+          <select id="resize-mode" autofocus>
+            <option value="reslice">Refatiar a imagem em camadas</option>
+            <option value="canvas">Manter pixels (expandir ou recortar)</option>
+            <option value="scale">Escalar o desenho sem borrar</option>
           </select>
         </label>
         <output id="resize-sheet-info" class="sheet-info-badge"></output>
@@ -406,7 +545,7 @@
       </fieldset>
 
       <fieldset class="modal-presets">
-        <legend>Tamanhos rápidos de fatia (L × A)</legend>
+        <legend>Tamanhos rápidos</legend>
         <button type="button" class="btn-xs" data-resize-preset="8">8×8</button>
         <button type="button" class="btn-xs" data-resize-preset="16">16×16</button>
         <button type="button" class="btn-xs" data-resize-preset="24">24×24</button>
@@ -416,11 +555,11 @@
       </fieldset>
 
       <fieldset class="resize-options" id="resize-reslice-group">
-        <legend>Leitura do Spritesheet (cada linha continua a anterior: 1 2 3 4 5 / 6 7 8 9 10)</legend>
-        <button type="button" class="btn-xs" data-action="autoDetectGrid">🔍 Detectar grade automaticamente</button>
+        <legend>Leitura da imagem (cada linha continua a anterior)</legend>
+        <button type="button" class="btn-xs" data-action="autoDetectGrid">Detectar grade automaticamente</button>
         <label class="checkbox-row">
           <input type="checkbox" id="resize-reverse-z">
-          <span>Inverter ordem das camadas (Topo → Base)</span>
+          <span>Inverter ordem das camadas (topo → base)</span>
         </label>
       </fieldset>
 
@@ -449,11 +588,11 @@
     </form>
   </dialog>
 
-  <dialog id="modal-shortcuts" class="modal modal-lg">
+  <dialog id="modal-shortcuts" class="modal modal-lg" aria-labelledby="shortcuts-title">
     <form method="dialog">
       <header class="modal-header">
-        <h2>Personalizar Atalhos</h2>
-        <button type="button" class="btn-icon" data-close-modal="modal-shortcuts" aria-label="Fechar">✕</button>
+        <h2 id="shortcuts-title">Atalhos</h2>
+        <button type="button" class="btn-icon btn-quiet" data-close-modal="modal-shortcuts" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
 
       <fieldset class="shortcut-presets-bar">
@@ -464,8 +603,17 @@
       </fieldset>
 
       <p class="modal-note">
-        Clique em qualquer tecla abaixo e pressione o novo atalho desejado. Fixos: <kbd>Alt</kbd> (segurar) = Conta-Gotas temporário • <kbd>Botão Direito</kbd> no Lápis = Apagar • <kbd>Espaço</kbd> + Arrastar no 3D = Mover visualizador.
+        Clique em uma tecla e pressione o novo atalho. <kbd>Esc</kbd> cancela e <kbd>Backspace</kbd> remove.
       </p>
+      <dl class="fixed-keys">
+        <dt><kbd>Botão direito</kbd></dt><dd>Apaga com a ferramenta atual</dd>
+        <dt><kbd>Alt</kbd></dt><dd>Conta-gotas enquanto segura</dd>
+        <dt><kbd>Shift</kbd> + clique</dt><dd>Lápis: reta desde o último ponto. Balde: troca a cor no modelo todo</dd>
+        <dt><kbd>Shift</kbd> + arraste</dt><dd>Linha em 45°, quadrado ou círculo</dd>
+        <dt><kbd>Shift</kbd> + scroll</dt><dd>Muda de fatia</dd>
+        <dt><kbd>Setas</kbd></dt><dd>Movem o desenho da fatia</dd>
+        <dt><kbd>Espaço</kbd> + arraste</dt><dd>Move a vista no 2D e no 3D</dd>
+      </dl>
 
       <table class="shortcuts-table">
         <thead>
@@ -478,48 +626,48 @@
       </table>
 
       <footer class="modal-footer">
-        <button type="button" class="btn-accent" data-close-modal="modal-shortcuts">Concluir</button>
+        <button type="button" class="btn-accent" data-close-modal="modal-shortcuts" autofocus>Concluir</button>
       </footer>
     </form>
   </dialog>
 
-  <dialog id="modal-sprite2d" class="modal modal-live-left">
+  <dialog id="modal-sprite2d" class="modal modal-live" aria-labelledby="s2d-title">
     <form method="dialog" id="form-sprite2d">
       <header class="modal-header">
-        <h2>Converter Sprite Comum (Baixo → Cima)</h2>
-        <button type="button" class="btn-icon" data-close-modal="modal-sprite2d" aria-label="Fechar">✕</button>
+        <h2 id="s2d-title">Converter sprite 2D em 3D</h2>
+        <button type="button" class="btn-icon btn-quiet" data-close-modal="modal-sprite2d" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
 
       <p class="modal-note">
-        Lê cada linha do sprite comum <strong>de baixo para cima</strong> (pés/base → Base 1, cabeça/ponta → Topo) criando camadas de Sprite Stacking 3D com prévia ao vivo ao lado.
+        Cada linha do sprite vira uma camada, de baixo para cima: os pés formam a base e a cabeça, o topo. A prévia aparece no visualizador 3D, que continua livre para girar.
       </p>
 
       <section class="s2d-meta-row" aria-label="Informações do sprite carregado">
         <output id="s2d-info" class="sheet-info-badge"></output>
-        <button type="button" class="btn-xs" data-action="pickAnotherSprite2D">📂 Trocar Imagem...</button>
+        <button type="button" class="btn-xs" data-action="pickAnotherSprite2D">Trocar imagem…</button>
       </section>
 
       <fieldset class="resize-options">
-        <legend>Volume 3D das Camadas</legend>
+        <legend>Volume</legend>
         <label class="field-stack">
           <span>Perfil de profundidade</span>
-          <select id="s2d-profile">
-            <option value="rounded">Volume Orgânico / Arredondado (Personagens, Objetos)</option>
-            <option value="extrude">Extrusão Sólida Uniforme (Espadas, Escudos, Ícones)</option>
-            <option value="relief">Relevo por Brilho / Cor (Alto-Relevo)</option>
-            <option value="flat">Fatia Plana 1px (Para esculpir manualmente)</option>
+          <select id="s2d-profile" autofocus>
+            <option value="rounded">Arredondado (personagens, objetos)</option>
+            <option value="extrude">Extrusão uniforme (espadas, escudos, ícones)</option>
+            <option value="relief">Relevo pelo brilho da cor</option>
+            <option value="flat">Plano, 1px (para esculpir à mão)</option>
           </select>
         </label>
       </fieldset>
 
       <fieldset class="modal-grid">
-        <legend>Ajustes de Fatiamento</legend>
+        <legend>Fatiamento</legend>
         <label>
           <span>Espessura 3D (Y)</span>
           <input type="number" id="s2d-thickness" min="1" max="64" value="10" required>
         </label>
         <label>
-          <span>Repetir Camada (Z)</span>
+          <span>Repetir camada (Z)</span>
           <select id="s2d-repeat">
             <option value="1">1× (1 linha = 1 Z)</option>
             <option value="2">2× (Dobrar altura)</option>
@@ -527,7 +675,7 @@
           </select>
         </label>
         <label>
-          <span>Passo de Pixel</span>
+          <span>Tamanho do pixel</span>
           <select id="s2d-step">
             <option value="1">1px (Original)</option>
             <option value="2">2px (Sprite 2×)</option>
@@ -540,21 +688,22 @@
       </fieldset>
 
       <fieldset class="resize-options">
-        <legend>Alinhamento Vertical</legend>
+        <legend>Bordas</legend>
         <label class="checkbox-row">
           <input type="checkbox" id="s2d-trim" checked>
-          <span>Recortar bordas transparentes (iniciar Base 1 no pé do sprite)</span>
+          <span>Recortar bordas transparentes</span>
         </label>
       </fieldset>
 
       <footer class="modal-footer">
         <button type="button" class="btn-ghost" data-close-modal="modal-sprite2d">Cancelar</button>
-        <button type="submit" class="btn-accent">Criar Sprite Stack 3D</button>
+        <button type="submit" class="btn-accent">Criar modelo 3D</button>
       </footer>
     </form>
   </dialog>
 
   <input type="file" id="file-import" accept="image/png,image/webp,image/gif" hidden>
   <input type="file" id="file-import-sprite2d" accept="image/png,image/webp,image/gif" hidden>
+  <input type="file" id="file-open-project" accept=".json,application/json" hidden>
 </body>
 </html>

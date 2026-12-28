@@ -38,20 +38,26 @@ Em vez de trabalhar com camadas 2D desconexas, o editor utiliza um **volume 3D u
 - **Dimensões Personalizadas**: defina largura (`X`), altura (`Y`) e profundidade/camadas (`Z`) antes de começar, ou carregue modelos prontos (**Carro 3D** e **Casa & Árvore**).
 
 ### Ferramentas de Pixel Art
-- **Lápis (`V`)** com pincel ajustável (`1×1` a `4×4`) e **borracha rápida no botão direito** (apagar contínuo sem trocar de ferramenta).
-- **Borracha (`C`)**, **Balde de Tinta (`G`)** com *flood fill*, **Linha (`L`)** com pré-visualização em tempo real (algoritmo de Bresenham) e **Conta-Gotas (`I` ou segurando `Alt`)**.
-- **Espelhamento X e Y**, **Grade de Pixels**, **Paleta customizável** e histórico completo de **Desfazer / Refazer** (até 50 estados).
+- **Lápis (`V`)** com pincel de `1` a `8` px. `Shift` + clique traça uma reta desde o último ponto.
+- **Botão direito apaga** com qualquer ferramenta de desenho, sem trocar de ferramenta.
+- **Borracha (`C`)**, **Balde de Tinta (`G`)** (com `Shift`, troca a cor no modelo inteiro), **Linha (`L`)**, **Retângulo (`U`)** e **Elipse (`Shift+U`)**, vazados ou preenchidos, com pré-visualização em tempo real, e **Conta-Gotas (`I` ou segurando `Alt`)**, que também funciona no modelo 3D.
+- **Copiar, recortar e colar fatias**, mover o desenho com as setas, girar e inverter.
+- **Espelhamento X e Y**, **Grade de Pixels** e histórico de **Desfazer / Refazer** (até 50 estados) que preserva o zoom e inclui trocar de projeto.
+- **Paletas**: PICO-8, Sweetie 16, Endesga 32, Game Boy ou as cores do próprio modelo. O botão direito remove uma cor.
 
 ### Visualizador 360° em Tempo Real
-- **Rotação livre em 360°**: arraste diretamente no visualizador para girar o modelo e ajustar a inclinação (*pitch*).
+- **Rotação livre em 360°**: arraste diretamente no visualizador para girar o modelo e ajustar a inclinação (*pitch*), ou use os botões para girar de 45° em 45°.
+- **Clique no modelo** para abrir no editor a fatia daquele voxel. O cursor do editor 2D também aparece no 3D.
 - **Movimentação (Pan) intuitiva**: segure **`Espaço` + arraste** para mover o objeto na tela; solte o `Espaço` para voltar a girar.
 - **Controles 3D dedicados**: zoom pelo scroll, ajuste fino de espessura entre fatias, inclinação, sombreamento automático por altura, auto-rotação contínua e bússola indicando a frente do modelo.
 
 ### Interface Profissional & Produtividade
-- **Barra de Menus estilo Photoshop**: menus suspensos (*Arquivo, Editar, Camadas, Vista/Eixo, 3D, Janela*) com navegação fluida por hover e barra contextual de opções rápidas.
+- **Barra de Menus estilo Photoshop**: menus suspensos (*Arquivo, Editar, Camadas, Vista, 3D, Janela*) com navegação por hover ou teclado e barra contextual de opções rápidas.
 - **Painéis Totalmente Redimensionáveis**: arraste os divisores verticais e horizontais para adaptar a área de trabalho; clique duplo em qualquer divisor para restaurar o padrão.
 - **Atalhos 100% Customizáveis**: remapeie qualquer tecla pelo modal de atalhos com salvamento automático em `localStorage`, além de presets prontos (**Padrão**, **Estilo Aseprite** e **Estilo Photoshop**).
-- **Importação e Exportação Pixel-Perfect**: exporte ou importe tiras horizontais em **PNG** sem anti-aliasing, prontas para uso imediato em game engines.
+- **Autosave e arquivos de projeto**: o trabalho é salvo no navegador a cada alteração e retomado ao reabrir. `Ctrl+S` baixa um arquivo `.stack.json` com camadas, nome e paleta.
+- **Exportação PNG** com fundo transparente: tira de camadas, **rotação 360°** em 4 a 64 direções ou a vista atual, em escala de 1× a 8×.
+- **Arraste arquivos para a janela** para importar um spritesheet, converter um sprite 2D ou abrir um projeto.
 - **Spritesheets em Grade (várias linhas)**: ao importar, o tamanho de cada quadro é detectado automaticamente pelo conteúdo da imagem e as linhas são lidas como continuação umas das outras (`1 2 3 4 5` / `6 7 8 9 10` → camadas `Z 1..10`). Quadros vazios no fim da última linha são ignorados e o botão **🔍 Detectar grade automaticamente** no modal *Refatiar* refaz a detecção a qualquer momento.
 
 ---
@@ -63,11 +69,16 @@ Em vez de trabalhar com camadas 2D desconexas, o editor utiliza um **volume 3D u
 | Área | Ação | Comando |
 | :--- | :--- | :--- |
 | **Editor 2D** | Pintar | Botão Esquerdo |
-| **Editor 2D** | Apagar rápido (com Lápis ativo) | Botão Direito (clique ou arraste) |
+| **Editor 2D** | Apagar com a ferramenta atual | Botão Direito (clique ou arraste) |
 | **Editor 2D** | Conta-Gotas temporário | Segurar `Alt` + Clique Esquerdo |
 | **Editor 2D** | Zoom focado no cursor | Scroll do Mouse |
+| **Editor 2D** | Mudar de fatia | `Shift` + Scroll |
+| **Editor 2D** | Reta em 45°, quadrado ou círculo | `Shift` + Arrastar |
+| **Editor 2D** | Cancelar traço ou forma | `Esc` |
 | **Editor 2D** | Mover tela (Pan) | Segurar `Espaço` + Arrastar (ou Botão do Meio) |
 | **Visualizador 3D** | Girar 360° e inclinar | Arrastar (sem `Espaço`) |
+| **Visualizador 3D** | Ir até a fatia do voxel | Clique |
+| **Tira de camadas** | Reordenar camadas | Arrastar a miniatura |
 | **Visualizador 3D** | Mover visualizador (Pan) | Segurar `Espaço` + Arrastar (ou Botão do Meio) |
 | **Visualizador 3D** | Aproximar / Afastar | Scroll do Mouse |
 
@@ -78,11 +89,16 @@ Em vez de trabalhar com camadas 2D desconexas, o editor utiliza um **volume 3D u
 | `V` | Lápis | `1` – `5` | Eixos: Topo, Frente, Trás, Esq., Dir. |
 | `C` | Borracha | `[` / `]` | Fatia anterior / Próxima fatia |
 | `G` | Balde de Tinta | `T` | Alternar Modo Tira Lado a Lado |
-| `L` | Ferramenta Linha | `O` | Alternar Onion Skin |
+| `L` | Linha | `O` | Alternar Onion Skin |
+| `U` / `Shift+U` | Retângulo / Elipse | `-` / `=` | Diminuir / Aumentar pincel |
 | `I` / `Alt` | Conta-Gotas / Temporário | `H` | Alternar Grade de Pixels |
-| `M` | Espelho Horizontal (X) | `R` | Auto-Girar 360° |
+| `M` / `Shift+M` | Espelho X / Y | `R` | Auto-Girar 360° |
+| Setas | Mover o desenho da fatia | `F` | Enquadrar 2D e 3D |
+| `Ctrl+C` / `X` / `V` | Copiar / Recortar / Colar fatia | `Del` | Limpar fatia |
 | `Ctrl+Z` | Desfazer | `Ctrl+Y` | Refazer |
-| `Ctrl+N` | Novo Projeto | `Ctrl+S` | Exportar Tira PNG |
+| `Ctrl+N` / `Ctrl+O` | Novo / Abrir projeto | `Ctrl+S` | Salvar projeto em arquivo |
+| `Ctrl+E` | Exportar Tira PNG | `Ctrl+Shift+E` | Opções de exportação |
+| `Ctrl+R` | Redimensionar / Refatiar | `?` | Ver e personalizar atalhos |
 
 ---
 

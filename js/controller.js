@@ -1,4 +1,11 @@
 class SpriteStackController {
+  static PANELS = {
+    left: { prop: "--left-w", min: 50, max: 180 },
+    right: { prop: "--right-w", min: 260, max: 900 },
+    bottom: { prop: "--bottom-h", min: 96, max: 420 },
+    inspector: { prop: "--preview-h", min: 30, max: 85, unit: "%" }
+  };
+
   constructor(model, view) {
     this.model = model;
     this.view = view;
@@ -6,18 +13,21 @@ class SpriteStackController {
     // Estados de interação
     this.isSpacePressed = false;
     this.isAltPressed = false;
-    this.isDrawing2D = false;
-    this.drawMode2D = null; // "paint" | "erase" | "line" | "pan"
+    this.drawMode2D = null; // "paint" | "shape" | "pick" | "pan"
+    this.drawColor = 0;
+    this.strokeChanged = false;
     this.lastCell2D = null;
-    this.lineStart = null;
+    this.lastPainted = null; // último ponto pintado, para Shift + clique
     this.panStart = null;
 
-    this.isInteracting3D = false;
-    this.isMiddlePan3D = false;
-    this.lastPointer3D = null;
+    this.drag3D = null;
+    this.rotationTarget = null;
 
     this.menuOpen = false;
     this.recordingShortcutAction = null;
+    this.autosaveTimer = 0;
+    this.previewTimer = 0;
+    this.fileDragDepth = 0;
 
     // Controle de prévia ao vivo no modal de Redimensionar / Refatiar
     this.resizeOriginSnapshot = null;
@@ -27,93 +37,142 @@ class SpriteStackController {
     // Controle de prévia ao vivo no conversor Sprite Comum 2D -> 3D
     this.s2dOriginSnapshot = null;
     this.s2dImage = null;
+    this.s2dName = "";
     this.s2dCommitted = false;
 
     this.bindModelEvents();
     this.bindMenuBar();
     this.bindActionsAndControls();
+    this.bindProjectDialogs();
+    this.bindExportDialog();
+    this.bindDialogDismiss();
     this.bindEditor2D();
     this.bindPreview3D();
+    this.bindLayerStrip();
+    this.bindFileDrop();
     this.bindResizers();
     this.bindKeyboard();
+    this.start();
     this.startAnimationLoop();
+  }
 
-    // Carrega exemplo inicial para visualização imediata e abre modal de dimensões
-    this.model.loadPresetCar();
+  /** Retoma o trabalho salvo no navegador ou, na primeira visita, mostra um exemplo e as opções de início. */
+  start() {
+    this.applyLayout();
+    const restored = this.model.restoreAutosave();
+    if (!restored) this.model.loadPresetCar();
     this.view.autoFitCameras(true);
-    this.view.dom.modalNew.showModal();
+    this.view.flush();
+    this.view.setSaveState(restored ? "Salvo no navegador" : "");
+    if (!restored) this.openNewModal();
   }
 
   /* ==================== EVENTOS DO MODEL ==================== */
 
   bindModelEvents() {
-    this.model.on("voxelsChanged", () => {
-      this.view.cacheDirty = true;
-      this.view.render2D();
-      this.view.render3D();
-      this.view.updateStripThumbnails();
+    const { model, view } = this;
+    model.on("voxelsChanged", () => view.invalidate("thumbs", "2d", "3d"));
+    model.on("projectChanged", () => view.renderAll());
+    model.on("uiChanged", () => view.invalidate("ui", "palette", "2d", "3d"));
+    model.on("previewChanged", () => view.invalidate("ui", "3d"));
+    model.on("documentChanged", () => {
+      view.invalidate("ui");
+      this.scheduleAutosave();
     });
-
-    this.model.on("projectChanged", () => {
-      this.view.renderAll();
+    model.on("historyChanged", () => {
+      view.invalidate("ui");
+      this.scheduleAutosave();
     });
-
-    this.model.on("uiChanged", () => {
-      this.view.syncUI(this.isAltPressed);
-      this.view.renderPalette();
-      this.view.render2D();
-      this.view.render3D();
+    model.on("paletteChanged", () => {
+      view.invalidate("palette");
+      this.scheduleAutosave();
     });
-
-    this.model.on("paletteChanged", () => {
-      this.view.renderPalette();
-    });
-
-    this.model.on("previewChanged", () => {
-      this.view.syncUI(this.isAltPressed);
-      this.view.render3D();
-    });
-
-    this.model.on("shortcutsChanged", () => {
-      this.view.syncShortcutHints();
-      if (this.view.dom.modalShortcuts.open) {
-        this.view.renderShortcutsTable(this.recordingShortcutAction);
-      }
+    model.on("shortcutsChanged", () => {
+      view.syncShortcutHints();
+      if (view.dom.modalShortcuts.open) view.renderShortcutsTable(this.recordingShortcutAction);
     });
   }
 
-  /* ==================== MENU ESTILO PHOTOSHOP ==================== */
+  /* ==================== AUTOSAVE ==================== */
+
+  scheduleAutosave() {
+    clearTimeout(this.autosaveTimer);
+    this.view.setSaveState("Salvando…");
+    this.autosaveTimer = setTimeout(() => this.runAutosave(), 600);
+  }
+
+  runAutosave() {
+    clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = 0;
+    // Uma prévia de modal aberta ainda não é o projeto do usuário: salva quando ela terminar
+    if (this.resizeOriginSnapshot || this.s2dOriginSnapshot) {
+      this.autosaveTimer = setTimeout(() => this.runAutosave(), 600);
+      return;
+    }
+    if (this.model.saveAutosave()) {
+      this.view.setSaveState("Salvo no navegador");
+    } else {
+      this.view.setSaveState("Não salvo: use Ctrl+S", true);
+    }
+  }
+
+  /* ==================== MENU PRINCIPAL ==================== */
 
   bindMenuBar() {
-    const items = document.querySelectorAll(".menu-item");
+    const items = [...document.querySelectorAll(".menu-item")];
+    const triggerOf = (item) => item.querySelector(":scope > button");
+    const entriesOf = (item) => [...item.querySelectorAll(".dropdown button")];
 
     const closeAll = () => {
       items.forEach((item) => {
         item.classList.remove("open");
-        item.querySelector("button")?.setAttribute("aria-expanded", "false");
+        triggerOf(item).setAttribute("aria-expanded", "false");
       });
       this.menuOpen = false;
     };
 
-    items.forEach((item) => {
-      const trigger = item.querySelector(":scope > button");
+    const open = (item) => {
+      closeAll();
+      item.classList.add("open");
+      triggerOf(item).setAttribute("aria-expanded", "true");
+      this.menuOpen = true;
+    };
+
+    items.forEach((item, index) => {
+      const trigger = triggerOf(item);
       trigger.addEventListener("click", (e) => {
         e.stopPropagation();
-        const willOpen = !item.classList.contains("open");
-        closeAll();
-        if (willOpen) {
-          item.classList.add("open");
-          trigger.setAttribute("aria-expanded", "true");
-          this.menuOpen = true;
-        }
+        if (item.classList.contains("open")) closeAll();
+        else open(item);
+      });
+      item.addEventListener("mouseenter", () => {
+        if (this.menuOpen) open(item);
       });
 
-      item.addEventListener("mouseenter", () => {
-        if (!this.menuOpen) return;
-        closeAll();
-        item.classList.add("open");
-        trigger.setAttribute("aria-expanded", "true");
-        this.menuOpen = true;
+      item.addEventListener("keydown", (e) => {
+        const entries = entriesOf(item);
+        const pos = entries.indexOf(document.activeElement);
+        const focusEntry = (i) => entries[(i + entries.length) % entries.length].focus();
+
+        if (e.key === "Escape" && this.menuOpen) {
+          closeAll();
+          trigger.focus();
+        } else if (e.key === "ArrowDown") {
+          open(item);
+          focusEntry(pos + 1);
+        } else if (e.key === "ArrowUp") {
+          open(item);
+          focusEntry(pos < 0 ? -1 : pos - 1);
+        } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          const next = items[(index + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length];
+          const wasOpen = this.menuOpen;
+          if (wasOpen) open(next);
+          triggerOf(next).focus();
+        } else {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
       });
     });
 
@@ -121,167 +180,310 @@ class SpriteStackController {
     this.closeMenus = closeAll;
   }
 
-  /* ==================== AÇÕES DE UI, MODAIS E PALETA ==================== */
+  /* ==================== AÇÕES DE UI, CONTROLES E PALETA ==================== */
 
   bindActionsAndControls() {
     const d = this.view.dom;
+    const { model, view } = this;
 
     document.addEventListener("click", (e) => {
-      const actionBtn = e.target.closest("[data-action]");
-      if (actionBtn) {
-        this.runAction(actionBtn.dataset.action);
+      const on = (selector, handler) => {
+        const el = e.target.closest(selector);
+        if (el) handler(el);
+        return Boolean(el);
+      };
+
+      on("[data-action]", (el) => {
+        this.runAction(el.dataset.action);
         this.closeMenus();
-        return;
-      }
-
-      const axisBtn = e.target.closest("[data-axis]");
-      if (axisBtn) {
-        this.model.setAxis(axisBtn.dataset.axis);
-        this.closeMenus();
-        return;
-      }
-
-      const toolBtn = e.target.closest("[data-tool]");
-      if (toolBtn) {
-        this.model.setTool(toolBtn.dataset.tool);
-        return;
-      }
-
-      const swatch = e.target.closest("[data-palette-color]");
-      if (swatch) {
-        this.model.setColor(swatch.dataset.paletteColor);
-        return;
-      }
-
-      const stripCard = e.target.closest("[data-z-layer]");
-      if (stripCard) {
-        this.model.setAxis("top");
-        this.model.setActiveSlice(Number(stripCard.dataset.zLayer));
-        return;
-      }
-
-      const closeModalBtn = e.target.closest("[data-close-modal]");
-      if (closeModalBtn) {
-        document.getElementById(closeModalBtn.dataset.closeModal)?.close();
-        this.recordingShortcutAction = null;
-        return;
-      }
-
-      const resizePresetBtn = e.target.closest("[data-resize-preset]");
-      if (resizePresetBtn) {
-        const size = Number(resizePresetBtn.dataset.resizePreset);
-        d.resizeWidth.value = size;
-        d.resizeHeight.value = size;
-        this.previewLiveResize();
-        return;
-      }
-
-      const presetBtn = e.target.closest("[data-shortcut-preset]");
-      if (presetBtn) {
-        this.recordingShortcutAction = null;
-        this.model.applyShortcutPreset(presetBtn.dataset.shortcutPreset);
-        return;
-      }
-
-      const remapBtn = e.target.closest("[data-remap-action]");
-      if (remapBtn) {
-        this.recordingShortcutAction = remapBtn.dataset.remapAction;
-        this.view.renderShortcutsTable(this.recordingShortcutAction);
-      }
+      }) ||
+        on("[data-axis]", (el) => {
+          model.setAxis(el.dataset.axis);
+          if (view.autoFit2DActive) view.autoFit2D();
+          this.closeMenus();
+        }) ||
+        on("[data-tool]", (el) => model.setTool(el.dataset.tool)) ||
+        on("[data-palette-color]", (el) => model.setColor(el.dataset.paletteColor)) ||
+        on("[data-z-layer]", (el) => this.goToLayer(Number(el.dataset.zLayer))) ||
+        on("[data-close-modal]", (el) => document.getElementById(el.dataset.closeModal)?.close()) ||
+        on("[data-new-preset]", (el) => {
+          [d.newWidth, d.newHeight, d.newDepth].forEach((input) => (input.value = el.dataset.newPreset));
+        }) ||
+        on("[data-resize-preset]", (el) => {
+          d.resizeWidth.value = el.dataset.resizePreset;
+          d.resizeHeight.value = el.dataset.resizePreset;
+          this.previewLiveResize();
+        }) ||
+        on("[data-shortcut-preset]", (el) => {
+          this.recordingShortcutAction = null;
+          model.applyShortcutPreset(el.dataset.shortcutPreset);
+        }) ||
+        on("[data-remap-action]", (el) => {
+          this.recordingShortcutAction = el.dataset.remapAction;
+          view.renderShortcutsTable(this.recordingShortcutAction);
+        });
     });
 
-    // Inputs diretos
-    d.sliceSlider.addEventListener("input", () => {
-      this.model.setActiveSlice(Number(d.sliceSlider.value));
+    // Depois de usar um botão ou slider com o mouse, devolve o foco para os atalhos do teclado.
+    // Quem navega pelo teclado mantém o foco normalmente.
+    document.addEventListener("pointerup", (e) => {
+      if (e.target.closest("dialog, .menu-item")) return;
+      if (e.target.closest("button, label, input[type=range], input[type=color]")) {
+        setTimeout(() => {
+          const el = document.activeElement;
+          if (el?.matches("button, input[type=range], input[type=checkbox]")) el.blur();
+        });
+      }
+    });
+    document.querySelectorAll(".workspace select, .options-bar select").forEach((select) => {
+      select.addEventListener("change", () => select.blur());
     });
 
-    d.brushSize.addEventListener("input", () => {
-      this.model.setBrushSize(Number(d.brushSize.value));
-    });
-
-    d.primaryColor.addEventListener("input", () => {
-      this.model.setColor(d.primaryColor.value);
-    });
-
+    d.sliceSlider.addEventListener("input", () => model.setActiveSlice(Number(d.sliceSlider.value)));
+    d.brushSize.addEventListener("input", () => model.setBrushSize(Number(d.brushSize.value)));
+    d.primaryColor.addEventListener("input", () => model.setColor(d.primaryColor.value));
     d.ctrlSpacing.addEventListener("input", () => {
-      this.model.setCamera3D({ spacing3D: Number(d.ctrlSpacing.value) });
+      model.setCamera3D({ spacing3D: Number(d.ctrlSpacing.value) });
+      if (view.autoFit3DActive) view.autoFit3D();
     });
-
-    d.ctrlPitch.addEventListener("input", () => {
-      this.model.setCamera3D({ pitch3D: Number(d.ctrlPitch.value) });
-    });
-
+    d.ctrlPitch.addEventListener("input", () => model.setCamera3D({ pitch3D: Number(d.ctrlPitch.value) }));
     d.ctrlShading.addEventListener("change", () => {
-      this.model.shading3D = d.ctrlShading.checked;
-      this.model.emit("previewChanged");
+      model.shading3D = d.ctrlShading.checked;
+      model.emit("previewChanged");
+    });
+    d.ctrlCubeMode.addEventListener("change", () => {
+      model.setCubeMode3D(d.ctrlCubeMode.checked);
+      view.autoFit3D(false);
+    });
+    d.ctrlSliceGuide.addEventListener("change", () => model.setShowSliceGuide3D(d.ctrlSliceGuide.checked));
+    d.ctrlSlicePulse.addEventListener("change", () => model.setPulseSlice3D(d.ctrlSlicePulse.checked));
+    d.onionAlpha.addEventListener("input", () => model.setOnionAlpha(Number(d.onionAlpha.value) / 100));
+    d.bgThemeSelect.addEventListener("change", () => model.setBgTheme(d.bgThemeSelect.value));
+
+    d.projectName.addEventListener("change", () => {
+      model.renameDocument(d.projectName.value);
+      d.projectName.value = model.doc.name;
+    });
+    d.projectName.addEventListener("focus", () => d.projectName.select());
+    d.projectName.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") d.projectName.value = model.doc.name;
+      if (e.key === "Enter" || e.key === "Escape") d.projectName.blur();
     });
 
-    if (d.ctrlCubeMode) {
-      d.ctrlCubeMode.addEventListener("change", () => {
-        this.model.setCubeMode3D(d.ctrlCubeMode.checked);
-        this.view.autoFit3D(false);
+    d.paletteSelect.addEventListener("change", () => {
+      const key = d.paletteSelect.value;
+      d.paletteSelect.value = "";
+      this.changePalette(key);
+    });
+    d.paletteGrid.addEventListener("contextmenu", (e) => {
+      const swatch = e.target.closest("[data-palette-color]");
+      if (!swatch) return;
+      e.preventDefault();
+      const previous = [...model.palette];
+      model.removePaletteColor(swatch.dataset.paletteColor);
+      view.toast("Cor removida da paleta.", {
+        action: { label: "Desfazer", run: () => model.setPalette(previous) }
       });
-    }
+    });
 
-    if (d.ctrlSliceGuide) {
-      d.ctrlSliceGuide.addEventListener("change", () => {
-        this.model.setShowSliceGuide3D(d.ctrlSliceGuide.checked);
-      });
-    }
+    // Salva o que estiver pendente antes de sair ou trocar de aba
+    window.addEventListener("pagehide", () => {
+      if (this.autosaveTimer) this.runAutosave();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.autosaveTimer) this.runAutosave();
+    });
+  }
 
-    if (d.ctrlSlicePulse) {
-      d.ctrlSlicePulse.addEventListener("change", () => {
-        this.model.setPulseSlice3D(d.ctrlSlicePulse.checked);
-      });
-    }
+  goToLayer(z) {
+    this.model.setAxis("top");
+    this.model.setActiveSlice(z);
+  }
 
-    if (d.onionAlpha) {
-      d.onionAlpha.addEventListener("input", () => {
-        if (!this.model.onionSkin) this.model.onionSkin = true;
-        this.model.setOnionAlpha(Number(d.onionAlpha.value) / 100);
-      });
+  changePalette(key) {
+    const { model } = this;
+    const colors = key === "used" ? model.getUsedColors() : SpriteStackModel.PALETTES[key]?.colors;
+    if (!colors) return;
+    if (!colors.length) {
+      this.view.toast("O modelo ainda não tem cores.");
+      return;
     }
+    const previous = [...model.palette];
+    model.setPalette(colors);
+    this.view.toast("Paleta trocada.", { action: { label: "Desfazer", run: () => model.setPalette(previous) } });
+  }
 
-    if (d.bgThemeSelect) {
-      d.bgThemeSelect.addEventListener("change", () => {
-        this.model.setBgTheme(d.bgThemeSelect.value);
-      });
+  /** Confirma uma ação destrutiva já executada, oferecendo desfazer em um clique. */
+  toastUndo(message) {
+    this.view.toast(message, { action: { label: "Desfazer", run: () => this.stepHistory("undo") } });
+  }
+
+  stepHistory(direction) {
+    if (this.drawMode2D) return;
+    const { model, view } = this;
+    const before = `${model.width}x${model.height}x${model.depth}`;
+    if (!model[direction]()) return;
+    // Só reenquadra se o tamanho mudou; caso contrário preserva o zoom e a posição do usuário
+    if (before !== `${model.width}x${model.height}x${model.depth}`) view.autoFitCameras(false);
+  }
+
+  /* ==================== ARQUIVOS & MODAIS DE PROJETO ==================== */
+
+  static baseName(fileName) {
+    return fileName.replace(/(\.stack)?\.[^.]+$/i, "");
+  }
+
+  loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Não foi possível ler esta imagem. Use PNG, WebP ou GIF."));
+      };
+      img.src = url;
+    });
+  }
+
+  async withFile(task) {
+    try {
+      await task();
+    } catch (err) {
+      this.view.toast(err.message, { error: true, duration: 8000 });
     }
+  }
 
-    // Formulário de Novo Projeto
-    document.getElementById("form-new-project").addEventListener("submit", () => {
-      const w = Number(d.newWidth.value);
-      const h = Number(d.newHeight.value);
-      const z = Number(d.newDepth.value);
-      this.model.createBlank(w, h, z);
+  importSheetFile(file) {
+    return this.withFile(async () => {
+      const img = await this.loadImageFile(file);
+      // Detecta a grade pelo conteúdo (tira única ou várias linhas). Cada linha continua a anterior:
+      // 1 2 3 4 5 / 6 7 8 9 10 → camadas Z 1..10
+      const grid = SpriteStackModel.detectSheetGrid(img);
+      this.model.startDocument(SpriteStackController.baseName(file.name));
+      this.model.sliceFromImage(img, grid.w, grid.h, { reverseZ: false, pushHist: true, saveAsSource: true });
       this.view.autoFitCameras(true);
+      // Abre o painel de Refatiar ao lado do 3D para ajustar em 1 clique caso o tamanho seja outro
+      this.openResizeModal(true);
+    });
+  }
+
+  importSpriteFile(file) {
+    return this.withFile(async () => {
+      this.openSprite2DModalWithImage(await this.loadImageFile(file), SpriteStackController.baseName(file.name));
+    });
+  }
+
+  openProjectFile(file) {
+    return this.withFile(async () => {
+      let data = null;
+      try {
+        data = JSON.parse(await file.text());
+      } catch (_) {
+        throw new Error("Este arquivo não é um projeto do StackStudio.");
+      }
+      this.model.loadProject(data);
+      this.view.autoFitCameras(true);
+      this.toastUndo(`"${this.model.doc.name}" aberto.`);
+    });
+  }
+
+  download(href, fileName) {
+    const link = document.createElement("a");
+    link.download = fileName;
+    link.href = href;
+    link.click();
+  }
+
+  downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    this.download(url, fileName);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  downloadCanvas(canvas, fileName) {
+    canvas.toBlob((blob) => {
+      if (blob) this.downloadBlob(blob, fileName);
+      else this.view.toast("Não foi possível gerar a imagem. Tente uma escala menor.", { error: true });
+    }, "image/png");
+  }
+
+  /** Nome de arquivo seguro a partir do nome do projeto. */
+  get fileSlug() {
+    const slug = this.model.doc.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase();
+    return this.model.doc.name === SpriteStackModel.UNTITLED || !slug ? "stack" : slug;
+  }
+
+  saveProjectFile() {
+    const json = JSON.stringify(this.model.toProject());
+    this.downloadBlob(new Blob([json], { type: "application/json" }), `${this.fileSlug}.stack.json`);
+    this.view.toast("Projeto salvo na pasta de downloads.");
+  }
+
+  downloadHorizontalStrip() {
+    const { width, height, depth } = this.model;
+    this.downloadCanvas(this.model.exportHorizontalStripCanvas(), `${this.fileSlug}_${width}x${height}_${depth}camadas.png`);
+  }
+
+  openNewModal() {
+    const d = this.view.dom;
+    if (!this.thumbsReady) {
+      this.thumbsReady = true;
+      const sample = new SpriteStackModel();
+      sample.loadPresetCar();
+      SpriteStackView.renderModelThumb(d.thumbCar, sample);
+      sample.loadPresetHouse();
+      SpriteStackView.renderModelThumb(d.thumbHouse, sample);
+    }
+    d.modalNew.showModal();
+  }
+
+  bindProjectDialogs() {
+    const d = this.view.dom;
+
+    document.getElementById("form-new-project").addEventListener("submit", () => {
+      this.model.createBlank(Number(d.newWidth.value), Number(d.newHeight.value), Number(d.newDepth.value));
+      this.view.autoFitCameras(true);
+      this.toastUndo("Projeto em branco criado.");
     });
 
-    // Prévia ao vivo no modal de Redimensionar / Refatiar
-    const liveInputs = [
-      d.resizeMode,
-      d.resizeWidth,
-      d.resizeHeight,
-      d.resizeDepth,
-      d.resizeReverseZ,
-      d.resizeAnchorXY,
-      d.resizeAnchorZ
-    ];
-    liveInputs.forEach((input) => {
-      input.addEventListener("input", () => this.previewLiveResize());
+    const bindFileInput = (input, handler) => {
+      input.addEventListener("change", () => {
+        const file = input.files[0];
+        input.value = "";
+        if (file) handler.call(this, file);
+      });
+    };
+    bindFileInput(d.fileImport, this.importSheetFile);
+    bindFileInput(d.fileImportSprite2D, this.importSpriteFile);
+    bindFileInput(d.fileOpenProject, this.openProjectFile);
+
+    // Prévia ao vivo no modal de Redimensionar / Refatiar. A digitação espera uma pausa, para que
+    // "1" a caminho de "16" não refatie a imagem em centenas de camadas.
+    [d.resizeWidth, d.resizeHeight, d.resizeDepth].forEach((input) => {
+      input.addEventListener("input", () => this.debouncePreview(() => this.previewLiveResize()));
+    });
+    [d.resizeMode, d.resizeReverseZ, d.resizeAnchorXY, d.resizeAnchorZ].forEach((input) => {
       input.addEventListener("change", () => this.previewLiveResize());
     });
 
     document.getElementById("form-resize-project").addEventListener("submit", () => {
       this.previewLiveResize();
       this.resizeCommitted = true;
-      this.model.pushHistory();
-      this.resizeOriginSnapshot = null;
-      this.resizeFallbackSheet = null;
+      if (!this.model.matchesHistory()) this.model.pushHistory();
     });
 
     // Se fechar sem clicar em Aplicar (Cancelar, X ou Esc), restaura estado anterior
     d.modalResize.addEventListener("close", () => {
+      clearTimeout(this.previewTimer);
       if (!this.resizeCommitted && this.resizeOriginSnapshot) {
         this.model.applySnapshot(this.resizeOriginSnapshot);
         this.view.autoFitCameras(false);
@@ -289,72 +491,70 @@ class SpriteStackController {
       this.resizeOriginSnapshot = null;
       this.resizeFallbackSheet = null;
       this.resizeCommitted = false;
+      this.setLiveMode(false);
     });
 
-    // Importação de Spritesheet PNG (lê de cima para baixo, esquerda para direita)
-    d.fileImport.addEventListener("change", () => {
-      const file = d.fileImport.files[0];
-      if (!file) return;
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        // Detecta a grade pelo conteúdo (tira única ou várias linhas). Cada linha continua a anterior:
-        // 1 2 3 4 5 / 6 7 8 9 10 → camadas Z 1..10
-        const grid = SpriteStackModel.detectSheetGrid(img);
-        this.model.sliceFromImage(img, grid.w, grid.h, { reverseZ: false, pushHist: true, saveAsSource: true });
-        this.view.autoFitCameras(true);
-        URL.revokeObjectURL(url);
-        d.fileImport.value = "";
-
-        // Abre o painel de Refatiar ao lado do 3D para ajustar em 1 clique caso o tamanho seja outro
-        this.openResizeModal(true);
-      };
-      img.src = url;
+    d.s2dThickness.addEventListener("input", () => this.debouncePreview(() => this.previewLiveSprite2D()));
+    [d.s2dProfile, d.s2dRepeat, d.s2dStep, d.s2dTrim].forEach((input) => {
+      input.addEventListener("change", () => this.previewLiveSprite2D());
     });
 
-    // Importação exclusiva de Sprite Comum 2D -> Sprite Stacking 3D (de baixo para cima)
-    if (d.fileImportSprite2D) {
-      d.fileImportSprite2D.addEventListener("change", () => {
-        const file = d.fileImportSprite2D.files[0];
-        if (!file) return;
-        const img = new Image();
-        const url = URL.createObjectURL(file);
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          d.fileImportSprite2D.value = "";
-          this.openSprite2DModalWithImage(img);
-        };
-        img.src = url;
-      });
+    document.getElementById("form-sprite2d").addEventListener("submit", () => {
+      this.previewLiveSprite2D();
+      this.s2dCommitted = true;
+      this.model.startDocument(this.s2dName);
+      this.model.pushHistory();
+      this.view.invalidate("ui");
+    });
 
-      const s2dInputs = [d.s2dProfile, d.s2dThickness, d.s2dRepeat, d.s2dStep, d.s2dTrim];
-      s2dInputs.forEach((input) => {
-        if (!input) return;
-        input.addEventListener("input", () => this.previewLiveSprite2D());
-        input.addEventListener("change", () => this.previewLiveSprite2D());
-      });
-
-      document.getElementById("form-sprite2d")?.addEventListener("submit", () => {
-        this.previewLiveSprite2D();
-        this.s2dCommitted = true;
-        this.model.pushHistory();
-        this.s2dOriginSnapshot = null;
-        this.s2dImage = null;
-      });
-
-      d.modalSprite2D?.addEventListener("close", () => {
-        if (!this.s2dCommitted && this.s2dOriginSnapshot) {
-          this.model.applySnapshot(this.s2dOriginSnapshot);
-          this.view.autoFitCameras(false);
-        }
-        this.s2dOriginSnapshot = null;
-        this.s2dImage = null;
-        this.s2dCommitted = false;
-      });
-    }
+    d.modalSprite2D.addEventListener("close", () => {
+      clearTimeout(this.previewTimer);
+      if (!this.s2dCommitted && this.s2dOriginSnapshot) {
+        this.model.applySnapshot(this.s2dOriginSnapshot);
+        this.view.autoFitCameras(false);
+      }
+      this.s2dOriginSnapshot = null;
+      this.s2dImage = null;
+      this.s2dCommitted = false;
+      this.setLiveMode(false);
+    });
   }
 
-  openSprite2DModalWithImage(img) {
+  debouncePreview(run) {
+    clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(run, 180);
+  }
+
+  /**
+   * Nos modais com prévia ao vivo, só o visualizador 3D continua interativo: dá para girar o modelo
+   * enquanto ajusta, sem risco de editar o projeto no meio da prévia.
+   */
+  setLiveMode(active) {
+    document.body.classList.toggle("live-dialog", active);
+    document
+      .querySelectorAll(".topbar, .toolbar-panel, .editor-stage, .palette-section, .strip-panel, .statusbar")
+      .forEach((el) => (el.inert = active));
+  }
+
+  openLiveDialog(dialog) {
+    this.setLiveMode(true);
+    dialog.show();
+  }
+
+  bindDialogDismiss() {
+    const d = this.view.dom;
+    document.querySelectorAll("dialog").forEach((dialog) => {
+      dialog.addEventListener("pointerdown", (e) => {
+        if (e.target !== dialog || !dialog.matches(":modal")) return;
+        const r = dialog.getBoundingClientRect();
+        const isInside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (!isInside) dialog.close();
+      });
+    });
+    d.modalShortcuts.addEventListener("close", () => (this.recordingShortcutAction = null));
+  }
+
+  openSprite2DModalWithImage(img, name = this.model.doc.name) {
     if (!img) return;
     const d = this.view.dom;
     const alreadyOpen = d.modalSprite2D.open;
@@ -363,6 +563,7 @@ class SpriteStackController {
       this.s2dCommitted = false;
     }
     this.s2dImage = img;
+    this.s2dName = name;
 
     // Detecta automaticamente escala do pixel art e dimensões sugeridas
     const data = SpriteStackModel.readImagePixels(img);
@@ -383,12 +584,7 @@ class SpriteStackController {
     const suggestedThick = Math.max(4, Math.min(24, Math.round(sampledW * 0.55)));
 
     const stepOpt = Array.from(d.s2dStep.options).find((o) => Number(o.value) === detectedStep);
-    if (!stepOpt && detectedStep > 1) {
-      const opt = document.createElement("option");
-      opt.value = String(detectedStep);
-      opt.textContent = `${detectedStep}px (Auto)`;
-      d.s2dStep.appendChild(opt);
-    }
+    if (!stepOpt) d.s2dStep.add(new Option(`${detectedStep}px (detectado)`, String(detectedStep)));
     d.s2dStep.value = String(detectedStep);
     d.s2dProfile.value = "rounded";
     d.s2dThickness.value = suggestedThick;
@@ -397,7 +593,7 @@ class SpriteStackController {
 
     this.model.setCamera3D({ angle3D: 0.45, pitch3D: 0.58 });
     this.previewLiveSprite2D();
-    if (!alreadyOpen) d.modalSprite2D.showModal();
+    if (!alreadyOpen) this.openLiveDialog(d.modalSprite2D);
   }
 
   previewLiveSprite2D() {
@@ -407,23 +603,18 @@ class SpriteStackController {
     const isFlat = profile === "flat";
     d.s2dThickness.disabled = isFlat;
 
-    const thickness = isFlat ? 1 : Math.max(1, Math.min(64, Number(d.s2dThickness.value) || 8));
-    const layerRepeat = Math.max(1, Math.min(3, Number(d.s2dRepeat.value) || 1));
-    const pixelStep = Math.max(1, Number(d.s2dStep.value) || 1);
-    const trimAlpha = Boolean(d.s2dTrim.checked);
-
     const res = this.model.convertSprite2DToStack(this.s2dImage, {
       profile,
-      thickness,
-      layerRepeat,
-      pixelStep,
-      trimAlpha,
+      thickness: isFlat ? 1 : Math.max(1, Math.min(64, Number(d.s2dThickness.value) || 8)),
+      layerRepeat: Math.max(1, Math.min(3, Number(d.s2dRepeat.value) || 1)),
+      pixelStep: Math.max(1, Number(d.s2dStep.value) || 1),
+      trimAlpha: d.s2dTrim.checked,
       pushHist: false,
       saveAsSource: true
     });
 
     if (res) {
-      d.s2dInfo.textContent = `Sprite ${res.srcW}×${res.srcH}px → ${res.width}×${res.height}×${res.depth} (${res.depth} camadas Base→Topo)`;
+      d.s2dInfo.textContent = `${res.srcW}×${res.srcH}px → ${res.width}×${res.height}, ${res.depth} camadas`;
     }
     this.view.autoFitCameras(false);
   }
@@ -431,9 +622,13 @@ class SpriteStackController {
   openResizeModal(forceReslice = false) {
     const m = this.model;
     const d = this.view.dom;
+    if (d.modalResize.open) return;
 
+    // O PNG original só serve de fonte enquanto o volume não foi editado; depois disso, refatiar a
+    // partir dele descartaria os desenhos feitos após a importação.
+    const hasCleanSource = Boolean(m.sourceImage) && !m.sourceEdited;
     this.resizeOriginSnapshot = m.createSnapshot();
-    this.resizeFallbackSheet = m.sourceImage ? null : m.exportHorizontalStripCanvas();
+    this.resizeFallbackSheet = hasCleanSource ? null : m.exportHorizontalStripCanvas();
     this.resizeCommitted = false;
 
     d.resizeCurrentDims.textContent = `${m.width} × ${m.height} × ${m.depth}`;
@@ -441,44 +636,39 @@ class SpriteStackController {
     d.resizeHeight.value = m.height;
     d.resizeDepth.value = m.depth;
     d.resizeReverseZ.checked = false;
-
-    // Se existe um PNG importado (ou acabou de importar), entra direto no modo Refatiar
-    d.resizeMode.value = (forceReslice || m.sourceImage) ? "reslice" : "canvas";
+    d.resizeMode.value = forceReslice || hasCleanSource ? "reslice" : "canvas";
     this.updateResizeModalControls();
-    d.modalResize.showModal();
+    this.openLiveDialog(d.modalResize);
   }
 
   updateResizeModalControls() {
     const d = this.view.dom;
     const mode = d.resizeMode.value;
     const isReslice = mode === "reslice";
-    const isCanvas = mode === "canvas";
 
     d.resizeResliceGroup.hidden = !isReslice;
-    d.resizeAnchorGroup.hidden = !isCanvas;
+    d.resizeAnchorGroup.hidden = mode !== "canvas";
     d.resizeDepth.disabled = isReslice;
 
     const source = this.getResizeSheetSource();
-    if (isReslice && source) {
-      const w = Number(d.resizeWidth.value) || 16;
-      const h = Number(d.resizeHeight.value) || 16;
-      const layout = SpriteStackModel.getSheetLayout(source, w, h);
-      d.resizeDepth.value = layout.total;
-      const originLabel = this.resizeOriginSnapshot?.sourceImage ? "PNG original" : "Tira atual";
-      const skipped = layout.gridCells - layout.total;
-      const notes = [];
-      if (layout.rows > 1) notes.push("linhas lidas em sequência");
-      if (skipped > 0) notes.push(`${skipped} quadro(s) vazio(s) no fim ignorado(s)`);
-      d.resizeSheetInfo.textContent =
-        `${originLabel} (${source.width}×${source.height}px) → ${layout.cols} col × ${layout.rows} lin = ${layout.total} fatias Z` +
-        (notes.length ? ` (${notes.join(" • ")})` : "");
-    } else {
+    if (!isReslice || !source) {
       d.resizeSheetInfo.textContent = "";
+      return;
     }
+
+    const w = Number(d.resizeWidth.value) || 16;
+    const h = Number(d.resizeHeight.value) || 16;
+    const layout = SpriteStackModel.getSheetLayout(source, w, h);
+    d.resizeDepth.value = layout.total;
+    const origin = this.resizeFallbackSheet ? "Camadas atuais" : "Imagem importada";
+    const skipped = layout.gridCells - layout.total;
+    d.resizeSheetInfo.textContent =
+      `${origin} (${source.width}×${source.height}px): ${layout.cols} col × ${layout.rows} lin = ${layout.total} camadas` +
+      (skipped > 0 ? `, ${skipped} vazia(s) no fim ignorada(s)` : "");
   }
 
   getResizeSheetSource() {
-    return this.resizeOriginSnapshot?.sourceImage || this.resizeFallbackSheet || null;
+    return this.resizeFallbackSheet || this.resizeOriginSnapshot?.sourceImage || null;
   }
 
   /** Preenche o modal de Refatiar com a grade detectada automaticamente no spritesheet. */
@@ -496,9 +686,12 @@ class SpriteStackController {
 
   previewLiveResize() {
     if (!this.resizeOriginSnapshot) return;
+    clearTimeout(this.previewTimer);
     const d = this.view.dom;
     const mode = d.resizeMode.value;
 
+    // Ao sair de Refatiar, volta a mostrar a quantidade real de camadas do projeto
+    if (mode !== "reslice" && d.resizeDepth.disabled) d.resizeDepth.value = this.resizeOriginSnapshot.depth;
     this.updateResizeModalControls();
 
     const w = Math.max(1, Math.min(SpriteStackModel.MAX_DIM, Number(d.resizeWidth.value) || 16));
@@ -514,7 +707,7 @@ class SpriteStackController {
         const res = this.model.sliceFromImage(source, w, h, {
           reverseZ: d.resizeReverseZ.checked,
           pushHist: false,
-          saveAsSource: Boolean(this.resizeOriginSnapshot.sourceImage)
+          saveAsSource: !this.resizeFallbackSheet
         });
         if (res) d.resizeDepth.value = res.total;
       }
@@ -532,6 +725,69 @@ class SpriteStackController {
     this.view.autoFitCameras(false);
   }
 
+  /* ==================== EXPORTAÇÃO ==================== */
+
+  bindExportDialog() {
+    const d = this.view.dom;
+    const form = document.getElementById("form-export");
+    form.addEventListener("input", (e) => {
+      if (e.target === d.exportColumns) this.debouncePreview(() => this.updateExport());
+      else this.updateExport();
+    });
+    form.addEventListener("submit", () => {
+      const result = this.updateExport();
+      if (!result?.canvas) return;
+      const kind = this.exportKind;
+      const { width, height, depth } = this.model;
+      const suffix = {
+        strip: `${width}x${height}_${depth}camadas`,
+        rotation: `${result.frameW}x${result.frameH}_${result.count}direcoes`,
+        current: "vista"
+      }[kind];
+      this.downloadCanvas(result.canvas, `${this.fileSlug}_${suffix}.png`);
+      this.view.toast("PNG exportado para a pasta de downloads.");
+    });
+  }
+
+  get exportKind() {
+    return document.querySelector("input[name=export-kind]:checked").value;
+  }
+
+  openExportModal() {
+    this.view.dom.modalExport.showModal();
+    this.updateExport();
+  }
+
+  updateExport() {
+    const d = this.view.dom;
+    const kind = this.exportKind;
+    d.exportColumnsField.hidden = kind !== "strip";
+    d.exportFramesField.hidden = kind !== "rotation";
+
+    const result = this.view.buildExport({
+      kind,
+      scale: Number(d.exportScale.value),
+      columns: Number(d.exportColumns.value) || SpriteStackModel.MAX_EXPORT_COLS,
+      frames: Number(d.exportFrames.value)
+    });
+
+    const { frameW, frameH, cols, rows, count } = result;
+    const total = `${cols * frameW}×${rows * frameH}px`;
+    d.exportSubmit.disabled = Boolean(result.tooLarge);
+    d.exportInfo.classList.toggle("warning", Boolean(result.tooLarge));
+    if (result.tooLarge) {
+      d.exportInfo.textContent = `${total} passa do limite de ${SpriteStackView.MAX_EXPORT_SIDE}px. Reduza a escala.`;
+    } else if (kind === "current") {
+      d.exportInfo.textContent = `${total}, fundo transparente`;
+    } else {
+      d.exportInfo.textContent = `${total}: ${count} quadros de ${frameW}×${frameH}px em ${cols} col × ${rows} lin`;
+    }
+    this.view.drawExportPreview(result.canvas);
+    return result;
+  }
+
+  /* ==================== AÇÕES ==================== */
+
   applyRotate(direction, scope) {
     const res = this.model.rotateSlices(direction, { scope });
     if (res?.resized) this.view.autoFitCameras(false);
@@ -540,437 +796,555 @@ class SpriteStackController {
   runAction(action) {
     const m = this.model;
     const d = this.view.dom;
+    const scope = d.rotateScope.value;
 
-    switch (action) {
-      case "openNewModal":
-        d.newWidth.value = m.width;
-        d.newHeight.value = m.height;
-        d.newDepth.value = m.depth;
-        d.modalNew.showModal();
-        break;
-      case "openResizeModal":
-        this.openResizeModal(false);
-        break;
-      case "openShortcuts":
-        this.recordingShortcutAction = null;
+    const openExample = (load) => {
+      load.call(m);
+      d.modalNew.close();
+      this.view.autoFitCameras(true);
+      this.toastUndo(`Exemplo "${m.doc.name}" aberto.`);
+    };
+    const pickFile = (input) => {
+      d.modalNew.close();
+      input.click();
+    };
+
+    const actions = {
+      openNewModal: () => this.openNewModal(),
+      openProject: () => d.fileOpenProject.click(),
+      openProjectAndClose: () => pickFile(d.fileOpenProject),
+      saveProject: () => this.saveProjectFile(),
+      openResizeModal: () => this.openResizeModal(false),
+      openExportModal: () => this.openExportModal(),
+      openShortcuts: () => {
         this.view.renderShortcutsTable();
         d.modalShortcuts.showModal();
-        break;
-      case "loadCar":
-        m.loadPresetCar();
-        this.view.autoFitCameras(true);
-        break;
-      case "loadCarAndClose":
-        m.loadPresetCar();
-        this.view.autoFitCameras(true);
-        d.modalNew.close();
-        break;
-      case "loadHouse":
-        m.loadPresetHouse();
-        this.view.autoFitCameras(true);
-        break;
-      case "loadHouseAndClose":
-        m.loadPresetHouse();
-        this.view.autoFitCameras(true);
-        d.modalNew.close();
-        break;
-      case "autoDetectGrid":
-        this.autoDetectResizeGrid();
-        break;
-      case "importPng":
-        d.fileImport.click();
-        break;
-      case "importPngAndClose":
-        d.modalNew.close();
-        d.fileImport.click();
-        break;
-      case "importSprite2D":
-        d.fileImportSprite2D.click();
-        break;
-      case "importSprite2DAndClose":
-        d.modalNew.close();
-        d.fileImportSprite2D.click();
-        break;
-      case "pickAnotherSprite2D":
-        d.fileImportSprite2D.click();
-        break;
-      case "openSprite2DAction":
-        if (m.sourceSprite2D) {
-          this.openSprite2DModalWithImage(m.sourceSprite2D);
-        } else {
-          d.fileImportSprite2D.click();
-        }
-        break;
-      case "cycleBgTheme":
-        m.cycleBgTheme();
-        break;
-      case "exportPng":
+      },
+      loadCar: () => openExample(m.loadPresetCar),
+      loadCarAndClose: () => openExample(m.loadPresetCar),
+      loadHouse: () => openExample(m.loadPresetHouse),
+      loadHouseAndClose: () => openExample(m.loadPresetHouse),
+      autoDetectGrid: () => this.autoDetectResizeGrid(),
+      importPng: () => d.fileImport.click(),
+      importPngAndClose: () => pickFile(d.fileImport),
+      importSprite2D: () => d.fileImportSprite2D.click(),
+      importSprite2DAndClose: () => pickFile(d.fileImportSprite2D),
+      pickAnotherSprite2D: () => d.fileImportSprite2D.click(),
+      openSprite2DAction: () => {
+        if (m.sourceSprite2D) this.openSprite2DModalWithImage(m.sourceSprite2D);
+        else d.fileImportSprite2D.click();
+      },
+      cycleBgTheme: () => m.cycleBgTheme(),
+      exportPng: () => {
         this.downloadHorizontalStrip();
-        break;
-      case "undo":
-        if (m.undo()) this.view.autoFitCameras(false);
-        break;
-      case "redo":
-        if (m.redo()) this.view.autoFitCameras(false);
-        break;
-      case "clearSlice":
+        this.view.toast("Tira PNG exportada para a pasta de downloads.");
+      },
+
+      undo: () => this.stepHistory("undo"),
+      redo: () => this.stepHistory("redo"),
+      copySlice: () => this.view.toast(m.copySlice() ? "Fatia copiada." : "A fatia está vazia."),
+      cutSlice: () => {
+        if (!m.copySlice()) return this.view.toast("A fatia está vazia.");
         m.clearCurrentSlice();
-        break;
-      case "clearAll":
-        m.clearAll();
-        break;
-      case "addLayer":
-        m.addLayerZ(false);
-        break;
-      case "duplicateLayer":
-        m.addLayerZ(true);
-        break;
-      case "deleteLayer":
-        m.deleteLayerZ();
-        break;
-      case "moveLayerDown":
-        m.moveLayerZ(-1);
-        break;
-      case "moveLayerUp":
-        m.moveLayerZ(1);
-        break;
-      case "rotateCCW":
-        this.applyRotate("ccw", d.rotateScope?.value || "current");
-        break;
-      case "rotateCW":
-        this.applyRotate("cw", d.rotateScope?.value || "current");
-        break;
-      case "rotateCurrentCCW":
-        this.applyRotate("ccw", "current");
-        break;
-      case "rotateCurrentCW":
-        this.applyRotate("cw", "current");
-        break;
-      case "rotateAllCCW":
-        this.applyRotate("ccw", "all");
-        break;
-      case "rotateAllCW":
-        this.applyRotate("cw", "all");
-        break;
-      case "prevSlice":
-        m.setActiveSlice(m.activeSlice - 1);
-        break;
-      case "nextSlice":
-        m.setActiveSlice(m.activeSlice + 1);
-        break;
-      case "toggleStripMode":
+        this.view.toast("Fatia recortada.");
+      },
+      pasteSlice: () => {
+        if (!m.pasteSlice()) this.view.toast("Copie uma fatia antes de colar.");
+      },
+      clearSlice: () => {
+        if (m.clearCurrentSlice()) this.toastUndo("Fatia limpa.");
+      },
+      clearAll: () => {
+        if (m.clearAll()) this.toastUndo("Volume limpo.");
+      },
+
+      addLayer: () => this.addLayer(false),
+      duplicateLayer: () => this.addLayer(true),
+      deleteLayer: () => {
+        const number = m.layerIndex + 1;
+        if (m.deleteLayerZ()) this.toastUndo(`Camada ${number} excluída.`);
+        else this.view.toast("O projeto precisa de pelo menos uma camada.");
+      },
+      moveLayerDown: () => m.moveLayerZ(-1),
+      moveLayerUp: () => m.moveLayerZ(1),
+      rotateCCW: () => this.applyRotate("ccw", scope),
+      rotateCW: () => this.applyRotate("cw", scope),
+      rotateCurrentCCW: () => this.applyRotate("ccw", "current"),
+      rotateCurrentCW: () => this.applyRotate("cw", "current"),
+      rotateAllCCW: () => this.applyRotate("ccw", "all"),
+      rotateAllCW: () => this.applyRotate("cw", "all"),
+      flipH: () => m.flipSlices("h", { scope }),
+      flipV: () => m.flipSlices("v", { scope }),
+      flipCurrentH: () => m.flipSlices("h"),
+      flipCurrentV: () => m.flipSlices("v"),
+
+      prevSlice: () => m.setActiveSlice(m.activeSlice - 1),
+      nextSlice: () => m.setActiveSlice(m.activeSlice + 1),
+      toggleStripMode: () => {
         m.toggleFlag("stripMode");
         this.view.autoFit2D();
-        break;
-      case "toggleMirrorX":
-        m.toggleFlag("mirrorX");
-        break;
-      case "toggleMirrorY":
-        m.toggleFlag("mirrorY");
-        break;
-      case "toggleOnion":
-        m.toggleFlag("onionSkin");
-        break;
-      case "toggleGrid":
-        m.toggleFlag("showGrid");
-        break;
-      case "toggleAutoRotate":
-        m.toggleFlag("autoRotate3D");
-        break;
-      case "toggleShading":
-        m.toggleFlag("shading3D");
-        break;
-      case "toggleCubeMode":
+      },
+      toggleShapeFill: () => m.toggleFlag("shapeFilled"),
+      toggleMirrorX: () => m.toggleFlag("mirrorX"),
+      toggleMirrorY: () => m.toggleFlag("mirrorY"),
+      toggleOnion: () => m.toggleFlag("onionSkin"),
+      toggleGrid: () => m.toggleFlag("showGrid"),
+      toggleAutoRotate: () => m.toggleFlag("autoRotate3D"),
+      toggleShading: () => m.toggleFlag("shading3D"),
+      toggleCubeMode: () => {
         m.toggleFlag("cubeMode3D");
         this.view.autoFit3D(false);
-        break;
-      case "toggleSliceGuide":
-        m.toggleFlag("showSliceGuide3D");
-        break;
-      case "toggleSlicePulse":
-        m.toggleFlag("pulseSlice3D");
-        break;
-      case "reset3DCamera":
-        this.view.autoFit3D(true);
-        break;
-      case "reset2DCamera":
-        this.view.autoFit2D();
-        break;
-      case "resetLayout":
-        this.resetLayout();
-        break;
-      case "addPaletteColor":
-        m.addPaletteColor();
-        break;
+      },
+      toggleSliceGuide: () => m.toggleFlag("showSliceGuide3D"),
+      toggleSlicePulse: () => m.toggleFlag("pulseSlice3D"),
+
+      zoomIn2D: () => this.view.zoom2DAt(1.25),
+      zoomOut2D: () => this.view.zoom2DAt(1 / 1.25),
+      rotate3DLeft: () => this.rotate3DStep(-1),
+      rotate3DRight: () => this.rotate3DStep(1),
+      reset3DCamera: () => this.view.autoFit3D(true),
+      reset2DCamera: () => this.view.autoFit2D(),
+      fitAll: () => this.view.autoFitCameras(false),
+      resetLayout: () => this.resetLayout(),
+      addPaletteColor: () => {
+        if (!m.addPaletteColor()) this.view.toast("Esta cor já está na paleta.");
+      }
+    };
+    actions[action]?.();
+  }
+
+  addLayer(duplicate) {
+    if (!this.model.addLayerZ(duplicate)) {
+      this.view.toast("O projeto chegou ao limite de camadas para este tamanho.", { error: true });
     }
   }
 
-  downloadHorizontalStrip() {
-    const canvas = this.model.exportHorizontalStripCanvas();
-    const link = document.createElement("a");
-    link.download = `stack_${this.model.width}x${this.model.height}_${this.model.depth}camadas.png`;
-    link.href = canvas.toDataURL("image/png");
-    link.click();
+  /** Gira a câmera 3D para o próximo múltiplo de 45° na direção indicada. */
+  rotate3DStep(direction) {
+    const step = Math.PI / 4;
+    const from = this.rotationTarget ?? this.model.angle3D;
+    const index = direction > 0 ? Math.floor(from / step + 1e-6) + 1 : Math.ceil(from / step - 1e-6) - 1;
+    if (this.model.autoRotate3D) this.model.toggleFlag("autoRotate3D");
+    if (this.view.reducedMotion) this.model.setCamera3D({ angle3D: index * step });
+    else this.rotationTarget = index * step;
   }
 
   /* ==================== EDITOR 2D (DESENHO, ZOOM, PAN) ==================== */
 
   bindEditor2D() {
     const canvas = this.view.dom.editorCanvas;
+    const { model, view } = this;
 
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    // Impede a rolagem automática do navegador ao usar o botão do meio
+    canvas.addEventListener("mousedown", (e) => e.button === 1 && e.preventDefault());
 
     canvas.addEventListener("pointerdown", (e) => {
-      canvas.setPointerCapture(e.pointerId);
+      if (this.drawMode2D) return;
+      const isPan = this.isSpacePressed || e.button === 1;
+      const cell = isPan ? null : view.screenToCell2D(e.clientX, e.clientY);
+      if (!isPan && (!cell || (e.button !== 0 && e.button !== 2))) return;
 
-      // Pan com Espaço + Arraste ou Botão do Meio
-      if (this.isSpacePressed || e.button === 1) {
-        this.isDrawing2D = true;
+      canvas.setPointerCapture(e.pointerId);
+      if (isPan) {
         this.drawMode2D = "pan";
-        this.panStart = { x: e.clientX, y: e.clientY, px: this.model.pan2DX, py: this.model.pan2DY };
+        this.panStart = { x: e.clientX, y: e.clientY, px: model.pan2DX, py: model.pan2DY };
         document.body.classList.add("is-panning");
         return;
       }
 
-      const cell = this.view.screenToCell2D(e.clientX, e.clientY);
-      if (!cell) return;
+      if (cell.slice !== model.activeSlice) model.setActiveSlice(cell.slice);
 
-      if (this.model.stripMode && cell.slice !== this.model.activeSlice) {
-        this.model.setActiveSlice(cell.slice);
-      }
-
-      // Conta-Gotas temporário (segurar Alt) ou ferramenta Conta-Gotas
-      if (this.isAltPressed || this.model.tool === "eyedropper") {
-        const picked = SpriteStackModel.uint32ToHex(this.model.getPixel2D(cell.u, cell.v, cell.slice));
-        if (picked) this.model.setColor(picked);
+      if (this.isAltPressed || model.tool === "eyedropper") {
+        this.drawMode2D = "pick";
+        this.pickColor2D(cell);
         return;
       }
-
-      // Padrão: com Lápis selecionado, botão direito apaga continuamente
-      const isRightErase = e.button === 2 && this.model.tool === "pencil";
-      const activeTool = isRightErase ? "eraser" : this.model.tool;
-
-      if (e.button === 2 && !isRightErase) return;
-
-      if (activeTool === "bucket") {
-        const col = SpriteStackModel.hexToUint32(this.model.color);
-        if (this.model.floodFill2D(cell.u, cell.v, cell.slice, col)) {
-          this.model.pushHistory();
-        }
-        return;
-      }
-
-      if (activeTool === "line") {
-        this.isDrawing2D = true;
-        this.drawMode2D = "line";
-        this.lineStart = cell;
-        this.view.linePreview = { u0: cell.u, v0: cell.v, u1: cell.u, v1: cell.v, slice: cell.slice };
-        this.view.render2D();
-        return;
-      }
-
-      // Lápis ou Borracha
-      this.isDrawing2D = true;
-      this.drawMode2D = activeTool === "eraser" ? "erase" : "paint";
-      this.lastCell2D = cell;
-      const colorUint = this.drawMode2D === "erase" ? 0 : SpriteStackModel.hexToUint32(this.model.color);
-      this.model.paintBrush2D(cell.u, cell.v, cell.slice, colorUint);
+      this.beginDrawing(cell, e);
     });
 
     canvas.addEventListener("pointermove", (e) => {
-      if (this.isDrawing2D && this.drawMode2D === "pan") {
-        this.model.pan2DX = this.panStart.px + (e.clientX - this.panStart.x);
-        this.model.pan2DY = this.panStart.py + (e.clientY - this.panStart.y);
-        this.view.render2D();
+      if (this.drawMode2D === "pan") {
+        model.pan2DX = this.panStart.px + (e.clientX - this.panStart.x);
+        model.pan2DY = this.panStart.py + (e.clientY - this.panStart.y);
+        view.autoFit2DActive = false;
+        view.invalidate("2d");
         return;
       }
 
-      const cell = this.view.screenToCell2D(e.clientX, e.clientY);
-      this.view.hoverCell = cell;
-      this.view.updateStatusCoords(cell);
+      const cell = view.screenToCell2D(e.clientX, e.clientY);
+      this.setHoverCell(cell);
 
-      if (!this.isDrawing2D || !cell) {
-        this.view.render2D();
-        return;
-      }
-
-      if (this.drawMode2D === "line" && this.lineStart && cell.slice === this.lineStart.slice) {
-        this.view.linePreview = {
-          u0: this.lineStart.u,
-          v0: this.lineStart.v,
-          u1: cell.u,
-          v1: cell.v,
-          slice: this.lineStart.slice
-        };
-        this.view.render2D();
-        return;
-      }
-
-      if (this.drawMode2D === "paint" || this.drawMode2D === "erase") {
-        const colorUint = this.drawMode2D === "erase" ? 0 : SpriteStackModel.hexToUint32(this.model.color);
-        if (this.lastCell2D && this.lastCell2D.slice === cell.slice) {
-          this.model.paintLine2D(this.lastCell2D.u, this.lastCell2D.v, cell.u, cell.v, cell.slice, colorUint);
-        } else {
-          this.model.paintBrush2D(cell.u, cell.v, cell.slice, colorUint);
-        }
-        this.lastCell2D = cell;
-      }
+      if (this.drawMode2D === "pick" && cell) this.pickColor2D(cell);
+      else if (this.drawMode2D === "shape") this.updateShape(e);
+      else if (this.drawMode2D === "paint") this.continueStroke(cell, e);
     });
 
-    const finishStroke = () => {
-      if (!this.isDrawing2D) return;
-      if (this.drawMode2D === "line" && this.view.linePreview) {
-        const lp = this.view.linePreview;
-        this.model.paintLine2D(lp.u0, lp.v0, lp.u1, lp.v1, lp.slice, SpriteStackModel.hexToUint32(this.model.color));
-        this.view.linePreview = null;
-        this.model.pushHistory();
-      } else if (this.drawMode2D === "paint" || this.drawMode2D === "erase") {
-        this.model.pushHistory();
-      }
+    canvas.addEventListener("pointerup", () => this.finishDrawing());
+    canvas.addEventListener("pointercancel", () => this.finishDrawing());
+    canvas.addEventListener("pointerleave", () => this.setHoverCell(null));
 
-      this.isDrawing2D = false;
-      this.drawMode2D = null;
-      this.lastCell2D = null;
-      this.lineStart = null;
-      document.body.classList.remove("is-panning");
-      this.view.render2D();
-    };
-
-    canvas.addEventListener("pointerup", finishStroke);
-    canvas.addEventListener("pointercancel", finishStroke);
-    canvas.addEventListener("pointerleave", () => {
-      this.view.hoverCell = null;
-      this.view.updateStatusCoords(null);
-      this.view.render2D();
-    });
-
-    // Zoom pelo Scroll focado no cursor
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
+      const delta = e.deltaY || e.deltaX;
+      if (e.shiftKey) {
+        if (!this.drawMode2D) model.setActiveSlice(model.activeSlice + (delta < 0 ? 1 : -1));
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left - rect.width / 2;
-      const mouseY = e.clientY - rect.top - rect.height / 2;
-
-      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-      const prevZoom = this.model.zoom2D;
-      const nextZoom = Math.max(2, Math.min(64, prevZoom * factor));
-      const ratio = nextZoom / prevZoom;
-
-      this.model.pan2DX = mouseX - (mouseX - this.model.pan2DX) * ratio;
-      this.model.pan2DY = mouseY - (mouseY - this.model.pan2DY) * ratio;
-      this.model.zoom2D = nextZoom;
-
-      this.view.syncUI(this.isAltPressed);
-      this.view.render2D();
+      const factor = SpriteStackController.wheelZoom(delta);
+      view.zoom2DAt(factor, e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2);
     }, { passive: false });
   }
 
-  /* ==================== VISUALIZADOR 3D (ESPAÇO = MOVER / SEM ESPAÇO = GIRAR) ==================== */
+  /** Zoom proporcional ao giro: um passo na roda do mouse, contínuo no trackpad. */
+  static wheelZoom(delta) {
+    return Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.0014);
+  }
+
+  setHoverCell(cell) {
+    const prev = this.view.hoverCell;
+    if (prev?.u === cell?.u && prev?.v === cell?.v && prev?.slice === cell?.slice) return;
+    this.view.hoverCell = cell;
+    this.view.updateStatusCoords(cell);
+    this.view.invalidate("2d", "3d");
+  }
+
+  pickColor2D(cell) {
+    const picked = SpriteStackModel.uint32ToHex(this.model.getPixel2D(cell.u, cell.v, cell.slice));
+    if (picked && picked !== this.model.color) this.model.setColor(picked);
+  }
+
+  /** Começa um traço, forma ou preenchimento. O botão direito apaga com qualquer ferramenta. */
+  beginDrawing(cell, e) {
+    const { model } = this;
+    const { tool } = model;
+    const erase = e.button === 2 || tool === "eraser";
+    this.drawColor = erase ? 0 : SpriteStackModel.hexToUint32(model.color);
+
+    if (tool === "bucket") {
+      const changed = e.shiftKey
+        ? model.replaceColor(model.getPixel2D(cell.u, cell.v, cell.slice), this.drawColor)
+        : model.floodFill2D(cell.u, cell.v, cell.slice, this.drawColor);
+      if (changed) model.pushHistory();
+      if (changed && e.shiftKey) this.toastUndo(`Cor trocada em ${changed} voxel${changed > 1 ? "s" : ""}.`);
+      return;
+    }
+
+    if (tool === "line" || tool === "rect" || tool === "ellipse") {
+      this.drawMode2D = "shape";
+      this.view.shapePreview = { tool, erase, slice: cell.slice, u0: cell.u, v0: cell.v, u1: cell.u, v1: cell.v };
+      this.view.invalidate("2d");
+      return;
+    }
+
+    this.drawMode2D = "paint";
+    const last = this.lastPainted;
+    const canConnect = e.shiftKey && last && last.axis === model.axis && last.slice === cell.slice;
+    this.strokeChanged = canConnect
+      ? model.paintLine2D(last.u, last.v, cell.u, cell.v, cell.slice, this.drawColor)
+      : model.paintBrush2D(cell.u, cell.v, cell.slice, this.drawColor);
+    this.lastCell2D = cell;
+  }
+
+  continueStroke(cell, e) {
+    const { model, view } = this;
+    // No modo lado a lado, entrar em outra fatia continua o traço nela
+    if (cell && cell.slice !== this.lastCell2D.slice) {
+      model.setActiveSlice(cell.slice);
+      this.lastCell2D = cell;
+    }
+    // Fora da área, segue calculando para o traço sair e voltar pela borda certa
+    const next = view.screenToCell2D(e.clientX, e.clientY, this.lastCell2D.slice);
+    const { u, v, slice } = this.lastCell2D;
+    if (model.paintLine2D(u, v, next.u, next.v, slice, this.drawColor)) this.strokeChanged = true;
+    this.lastCell2D = next;
+  }
+
+  updateShape(e) {
+    const shape = this.view.shapePreview;
+    const { u, v } = this.view.screenToCell2D(e.clientX, e.clientY, shape.slice);
+    [shape.u1, shape.v1] = e.shiftKey
+      ? SpriteStackModel.constrainShape(shape.tool, shape.u0, shape.v0, u, v)
+      : [u, v];
+    this.view.invalidate("2d");
+  }
+
+  finishDrawing() {
+    const { model, view } = this;
+    const mode = this.drawMode2D;
+    if (!mode) return;
+    this.drawMode2D = null;
+
+    if (mode === "shape") {
+      const { tool, u0, v0, u1, v1, slice } = view.shapePreview;
+      view.shapePreview = null;
+      if (model.paintShape2D(tool, u0, v0, u1, v1, slice, this.drawColor)) model.pushHistory();
+    } else if (mode === "paint") {
+      this.lastPainted = { ...this.lastCell2D, axis: model.axis };
+      if (this.strokeChanged) model.pushHistory();
+    }
+
+    this.strokeChanged = false;
+    this.lastCell2D = null;
+    document.body.classList.remove("is-panning");
+    view.invalidate("2d");
+  }
+
+  /** Esc no meio de um traço ou forma descarta o que ainda não foi concluído. */
+  cancelDrawing() {
+    if (this.drawMode2D === "paint" && this.strokeChanged) this.model.revertToHistory();
+    this.view.shapePreview = null;
+    this.drawMode2D = null;
+    this.strokeChanged = false;
+    this.lastCell2D = null;
+    document.body.classList.remove("is-panning");
+    this.view.invalidate("2d");
+  }
+
+  /* ==================== VISUALIZADOR 3D (GIRAR, MOVER, CLICAR) ==================== */
 
   bindPreview3D() {
-    const canvas = this.view.dom.previewCanvas;
+    const { previewCanvas: canvas } = this.view.dom;
+    const { model, view } = this;
+    const CLICK_TOLERANCE = 4;
 
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("mousedown", (e) => e.button === 1 && e.preventDefault());
+
+    const setHovered = (on) => {
+      view.isPreviewHovered = on;
+      view.updateHint();
+    };
+    canvas.addEventListener("pointerenter", () => setHovered(true));
+    canvas.addEventListener("pointerleave", () => setHovered(false));
 
     canvas.addEventListener("pointerdown", (e) => {
+      if (this.drag3D) return;
       canvas.setPointerCapture(e.pointerId);
-      this.isInteracting3D = true;
-      this.isMiddlePan3D = e.button === 1;
-      this.lastPointer3D = { x: e.clientX, y: e.clientY };
-
-      if (this.isSpacePressed || this.isMiddlePan3D) {
-        document.body.classList.add("is-panning");
-      } else if (this.model.autoRotate3D) {
-        this.model.toggleFlag("autoRotate3D");
-      }
+      const isPan = this.isSpacePressed || e.button === 1;
+      this.drag3D = { x: e.clientX, y: e.clientY, isPan, button: e.button, moved: 0 };
+      this.rotationTarget = null;
+      document.body.classList.add("is-panning");
     });
 
     canvas.addEventListener("pointermove", (e) => {
-      if (!this.isInteracting3D || !this.lastPointer3D) return;
-      const dx = e.clientX - this.lastPointer3D.x;
-      const dy = e.clientY - this.lastPointer3D.y;
-      this.lastPointer3D = { x: e.clientX, y: e.clientY };
+      const drag = this.drag3D;
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      drag.moved += Math.abs(dx) + Math.abs(dy);
+      if (drag.moved < CLICK_TOLERANCE) return;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
 
-      if (this.isSpacePressed || this.isMiddlePan3D) {
-        this.model.setCamera3D({
-          pan3DX: this.model.pan3DX + dx,
-          pan3DY: this.model.pan3DY + dy
-        });
-      } else {
-        const nextPitch = Math.max(0.25, Math.min(1, this.model.pitch3D + dy * 0.004));
-        this.model.setCamera3D({
-          angle3D: this.model.angle3D + dx * 0.015,
-          pitch3D: nextPitch
-        });
+      if (drag.isPan) {
+        view.autoFit3DActive = false;
+        model.setCamera3D({ pan3DX: model.pan3DX + dx, pan3DY: model.pan3DY + dy });
+        return;
       }
+      if (model.autoRotate3D) model.toggleFlag("autoRotate3D");
+      model.setCamera3D({
+        angle3D: model.angle3D + dx * 0.012,
+        pitch3D: Math.max(0.25, Math.min(1, model.pitch3D + dy * 0.004))
+      });
     });
 
-    const end3D = () => {
-      this.isInteracting3D = false;
-      this.isMiddlePan3D = false;
-      this.lastPointer3D = null;
-      document.body.classList.remove("is-panning");
-    };
-
-    canvas.addEventListener("pointerup", end3D);
-    canvas.addEventListener("pointercancel", end3D);
+    canvas.addEventListener("pointerup", (e) => {
+      const drag = this.drag3D;
+      this.endDrag3D();
+      if (drag && drag.moved < CLICK_TOLERANCE && drag.button === 0 && !drag.isPan) this.clickVoxel3D(e);
+    });
+    canvas.addEventListener("pointercancel", () => this.endDrag3D());
 
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const nextZoom = Math.max(1, Math.min(32, this.model.zoom3D * factor));
-      this.model.setCamera3D({ zoom3D: nextZoom });
+      const factor = SpriteStackController.wheelZoom(e.deltaY);
+      view.autoFit3DActive = false;
+      model.setCamera3D({ zoom3D: Math.max(1, Math.min(48, model.zoom3D * factor)) });
     }, { passive: false });
+  }
+
+  endDrag3D() {
+    this.drag3D = null;
+    document.body.classList.remove("is-panning");
+  }
+
+  /** Clique no modelo: abre no editor a fatia daquele voxel, ou pega a cor com Alt / Conta-Gotas. */
+  clickVoxel3D(e) {
+    const { model } = this;
+    if (document.querySelector("dialog[open]")) return;
+    const hit = this.view.pickVoxel3D(e.clientX, e.clientY);
+    if (!hit) return;
+    if (this.isAltPressed || model.tool === "eyedropper") model.setColor(SpriteStackModel.uint32ToHex(hit.color));
+    else model.setActiveSlice(model.sliceOfVoxel(hit.x, hit.y, hit.z));
+  }
+
+  /* ==================== TIRA DE CAMADAS (ARRASTAR & ROLAR) ==================== */
+
+  bindLayerStrip() {
+    const strip = this.view.dom.layerStrip;
+    let from = null;
+
+    const dropIndex = (e) => {
+      const items = [...strip.children];
+      const index = items.findIndex((li) => {
+        const r = li.getBoundingClientRect();
+        return e.clientX < r.left + r.width / 2;
+      });
+      return index < 0 ? items.length : index;
+    };
+
+    strip.addEventListener("dragstart", (e) => {
+      const li = e.target.closest?.("[data-layer-item]");
+      if (!li) return;
+      from = Number(li.dataset.layerItem);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `Camada ${from + 1}`);
+      li.classList.add("dragging");
+    });
+    strip.addEventListener("dragover", (e) => {
+      if (from === null) return;
+      e.preventDefault();
+      this.view.showDropMarker(dropIndex(e));
+    });
+    strip.addEventListener("drop", (e) => {
+      if (from === null) return;
+      e.preventDefault();
+      const target = dropIndex(e);
+      const source = from;
+      from = null;
+      this.view.showDropMarker(null);
+      this.model.moveLayerTo(source, target > source ? target - 1 : target);
+    });
+    strip.addEventListener("dragend", () => {
+      from = null;
+      this.view.showDropMarker(null);
+      strip.querySelector(".dragging")?.classList.remove("dragging");
+    });
+
+    strip.addEventListener("wheel", (e) => {
+      if (e.deltaX || strip.scrollWidth <= strip.clientWidth) return;
+      e.preventDefault();
+      strip.scrollLeft += e.deltaY;
+    }, { passive: false });
+  }
+
+  /* ==================== SOLTAR ARQUIVOS NA JANELA ==================== */
+
+  bindFileDrop() {
+    const overlay = this.view.dom.dropOverlay;
+    const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
+    const canDrop = () => !document.querySelector("dialog[open]") || this.view.dom.modalNew.open;
+    const zoneOf = (e) => e.target.closest?.("[data-drop]");
+    const hide = () => {
+      this.fileDragDepth = 0;
+      overlay.hidden = true;
+    };
+
+    window.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (!canDrop()) return;
+      this.fileDragDepth++;
+      this.view.dom.modalNew.close();
+      overlay.hidden = false;
+    });
+    window.addEventListener("dragleave", (e) => {
+      if (hasFiles(e) && --this.fileDragDepth <= 0) hide();
+    });
+    window.addEventListener("dragover", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      const zone = zoneOf(e);
+      overlay.querySelectorAll("[data-drop]").forEach((el) => el.classList.toggle("over", el === zone));
+    });
+    window.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      const wasOpen = !overlay.hidden;
+      const zone = zoneOf(e);
+      hide();
+      const file = e.dataTransfer.files[0];
+      if (!wasOpen || !file) return;
+
+      if (/\.json$/i.test(file.name)) this.openProjectFile(file);
+      else if (!file.type.startsWith("image/")) {
+        this.view.toast("Solte uma imagem ou um projeto .stack.json.", { error: true });
+      } else if (zone?.dataset.drop === "sprite") this.importSpriteFile(file);
+      else if (zone) this.importSheetFile(file);
+    });
   }
 
   /* ==================== REDIMENSIONAMENTO DOS PAINÉIS ==================== */
 
-  bindResizers() {
-    const root = document.documentElement;
-    const defaults = {
-      left: { prop: "--left-w", value: "58px" },
-      right: { prop: "--right-w", value: "330px" },
-      bottom: { prop: "--bottom-h", value: "136px" },
-      inspector: { prop: "--preview-h", value: "62%" }
-    };
+  applyLayout() {
+    const root = document.documentElement.style;
+    Object.entries(SpriteStackController.PANELS).forEach(([type, { prop, unit = "px" }]) => {
+      const value = Number(this.model.layout[type]);
+      if (value) root.setProperty(prop, `${value}${unit}`);
+      else root.removeProperty(prop);
+    });
+  }
 
+  setPanelSize(type, value) {
+    const { min, max } = SpriteStackController.PANELS[type];
+    const ws = this.view.dom.workspace.getBoundingClientRect();
+    const available = { right: ws.width - 380, bottom: ws.height - 220 }[type] ?? max;
+    this.model.layout[type] = Math.round(Math.max(min, Math.min(max, available, value)));
+    this.applyLayout();
+  }
+
+  getPanelSize(type) {
+    const { prop } = SpriteStackController.PANELS[type];
+    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(prop));
+  }
+
+  bindResizers() {
     document.querySelectorAll("hr.resizer").forEach((resizer) => {
       const type = resizer.dataset.resize;
 
       resizer.addEventListener("dblclick", () => {
-        const def = defaults[type];
-        if (def) root.style.setProperty(def.prop, def.value);
+        delete this.model.layout[type];
+        this.applyLayout();
+        this.model.savePrefs();
+      });
+
+      resizer.addEventListener("keydown", (e) => {
+        const isHorizontal = type === "left" || type === "right";
+        const keys = isHorizontal ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+        const dir = keys.indexOf(e.key);
+        if (dir < 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // Os painéis da direita e de baixo crescem no sentido contrário ao do divisor
+        const sign = (dir ? 1 : -1) * (type === "right" || type === "bottom" ? -1 : 1);
+        this.setPanelSize(type, this.getPanelSize(type) + sign * (type === "inspector" ? 3 : 16));
+        this.model.savePrefs();
       });
 
       resizer.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         resizer.setPointerCapture(e.pointerId);
         resizer.classList.add("dragging");
-
-        const wsRect = this.view.dom.workspace.getBoundingClientRect();
-        const inspRect = this.view.dom.inspector.getBoundingClientRect();
+        const ws = this.view.dom.workspace.getBoundingClientRect();
+        const insp = this.view.dom.inspector.getBoundingClientRect();
 
         const onMove = (ev) => {
-          if (type === "left") {
-            const w = Math.max(46, Math.min(180, ev.clientX - wsRect.left));
-            root.style.setProperty("--left-w", `${w}px`);
-          } else if (type === "right") {
-            const w = Math.max(220, Math.min(wsRect.width - 320, wsRect.right - ev.clientX));
-            root.style.setProperty("--right-w", `${w}px`);
-          } else if (type === "bottom") {
-            const h = Math.max(88, Math.min(wsRect.height - 200, wsRect.bottom - ev.clientY));
-            root.style.setProperty("--bottom-h", `${h}px`);
-          } else if (type === "inspector") {
-            const pct = Math.max(25, Math.min(82, ((ev.clientY - inspRect.top) / inspRect.height) * 100));
-            root.style.setProperty("--preview-h", `${pct.toFixed(1)}%`);
-          }
+          const size = {
+            left: () => ev.clientX - ws.left,
+            right: () => ws.right - ev.clientX,
+            bottom: () => ws.bottom - ev.clientY,
+            inspector: () => ((ev.clientY - insp.top) / insp.height) * 100
+          }[type]();
+          this.setPanelSize(type, size);
         };
-
         const onUp = () => {
           resizer.classList.remove("dragging");
           resizer.removeEventListener("pointermove", onMove);
           resizer.removeEventListener("pointerup", onUp);
           resizer.removeEventListener("pointercancel", onUp);
+          this.model.savePrefs();
         };
 
         resizer.addEventListener("pointermove", onMove);
@@ -981,22 +1355,37 @@ class SpriteStackController {
   }
 
   resetLayout() {
-    const root = document.documentElement;
-    root.style.setProperty("--left-w", "58px");
-    root.style.setProperty("--right-w", "330px");
-    root.style.setProperty("--bottom-h", "136px");
-    root.style.setProperty("--preview-h", "62%");
+    this.model.layout = {};
+    this.applyLayout();
+    this.model.savePrefs();
   }
 
   /* ==================== TECLADO & ATALHOS CUSTOMIZÁVEIS ==================== */
 
+  static FIXED_SHORTCUTS = {
+    "ctrl+n": "openNewModal",
+    "ctrl+o": "openProject",
+    "ctrl+s": "saveProject",
+    "ctrl+e": "exportPng",
+    "ctrl+shift+e": "openExportModal",
+    "ctrl+r": "openResizeModal",
+    "ctrl+c": "copySlice",
+    "ctrl+x": "cutSlice",
+    "ctrl+v": "pasteSlice",
+    "delete": "clearSlice",
+    "?": "openShortcuts"
+  };
+
+  static ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
   formatKeyCombo(e) {
     const key = e.key.toLowerCase();
-    if (["control", "shift", "alt", "meta"].includes(key)) return null;
+    if (["control", "shift", "alt", "altgraph", "meta", "dead"].includes(key)) return null;
     const parts = [];
+    const isLetter = /^[a-z]$/.test(key);
     if (e.ctrlKey || e.metaKey) parts.push("ctrl");
-    if (e.shiftKey && key.length > 1) parts.push("shift");
-    else if (e.shiftKey && (e.ctrlKey || e.metaKey)) parts.push("shift");
+    // Em símbolos (ex.: "?") o Shift já faz parte do caractere
+    if (e.shiftKey && (key.length > 1 || isLetter || e.ctrlKey || e.metaKey)) parts.push("shift");
     if (e.altKey) parts.push("alt");
     parts.push(key);
     return parts.join("+");
@@ -1005,129 +1394,160 @@ class SpriteStackController {
   bindKeyboard() {
     window.addEventListener("keydown", (e) => {
       if (this.recordingShortcutAction) {
-        e.preventDefault();
-        if (e.key === "Escape") {
-          this.recordingShortcutAction = null;
-          this.view.renderShortcutsTable();
-          return;
-        }
-        const combo = this.formatKeyCombo(e);
-        if (combo) {
-          const targetAction = this.recordingShortcutAction;
-          this.recordingShortcutAction = null;
-          this.model.setShortcut(targetAction, combo);
-        }
+        this.recordShortcut(e);
         return;
       }
 
-      const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
-      if (isTyping) return;
+      const openDialog = document.querySelector("dialog[open]");
+      if (openDialog) {
+        // Diálogos com prévia ao vivo não são modais, então o Esc precisa ser tratado aqui
+        if (e.key === "Escape" && !openDialog.matches(":modal")) openDialog.close();
+        return;
+      }
+
+      const active = document.activeElement;
+      if (active?.matches("input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select")) return;
+      const isKeyboardFocus = Boolean(active?.matches("button:focus-visible, input:focus-visible, a:focus-visible"));
+
+      if (e.key === "Escape" && this.drawMode2D) {
+        this.cancelDrawing();
+        return;
+      }
 
       if (e.code === "Space") {
+        if (isKeyboardFocus) return;
         e.preventDefault();
-        if (!this.isSpacePressed) {
-          this.isSpacePressed = true;
-          document.body.classList.add("space-panning");
-        }
+        this.isSpacePressed = true;
+        document.body.classList.add("space-panning");
         return;
       }
 
       if (e.key === "Alt") {
         e.preventDefault();
-        if (!this.isAltPressed) {
-          this.isAltPressed = true;
-          document.body.classList.add("alt-eyedropper");
-          this.view.syncUI(true);
-        }
+        if (!this.isAltPressed) this.setAltPressed(true);
+        return;
+      }
+
+      const arrow = SpriteStackController.ARROWS[e.key];
+      if (arrow && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (active?.matches("input") || this.menuOpen || this.drawMode2D) return;
+        e.preventDefault();
+        this.model.shiftSlice(...arrow);
         return;
       }
 
       const combo = this.formatKeyCombo(e);
       if (!combo) return;
 
-      if (combo === "ctrl+n") {
-        e.preventDefault();
-        this.runAction("openNewModal");
-        return;
-      }
-      if (combo === "ctrl+s") {
-        e.preventDefault();
-        this.runAction("exportPng");
-        return;
-      }
-      if (combo === "ctrl+r") {
-        e.preventDefault();
-        this.runAction("openResizeModal");
-        return;
-      }
+      const custom = Object.keys(this.model.shortcuts).find((action) => this.model.shortcuts[action] === combo);
+      const fixed = SpriteStackController.FIXED_SHORTCUTS[combo];
+      const redoFallback = combo === "ctrl+y" || combo === "ctrl+shift+z";
+      if (!custom && !fixed && !redoFallback) return;
 
-      const matched = Object.entries(this.model.shortcuts).find(([, bind]) => bind === combo);
-      if (!matched) return;
-
+      // Mudar o projeto no meio de um traço deixaria o histórico inconsistente
       e.preventDefault();
-      this.executeShortcutAction(matched[0]);
+      if (this.drawMode2D) return;
+      if (custom) this.executeShortcutAction(custom);
+      else this.runAction(fixed || "redo");
     });
 
     window.addEventListener("keyup", (e) => {
       if (e.code === "Space") {
         this.isSpacePressed = false;
         document.body.classList.remove("space-panning");
-        if (!this.isMiddlePan3D) document.body.classList.remove("is-panning");
       }
-      if (e.key === "Alt") {
-        this.isAltPressed = false;
-        document.body.classList.remove("alt-eyedropper");
-        this.view.syncUI(false);
-      }
+      if (e.key === "Alt") this.setAltPressed(false);
     });
 
     window.addEventListener("blur", () => {
       this.isSpacePressed = false;
-      this.isAltPressed = false;
-      document.body.classList.remove("space-panning", "is-panning", "alt-eyedropper");
-      this.view.syncUI(false);
+      document.body.classList.remove("space-panning");
+      this.setAltPressed(false);
     });
   }
 
-  executeShortcutAction(action) {
-    const map = {
-      pencil: () => this.model.setTool("pencil"),
-      eraser: () => this.model.setTool("eraser"),
-      bucket: () => this.model.setTool("bucket"),
-      line: () => this.model.setTool("line"),
-      eyedropper: () => this.model.setTool("eyedropper"),
-      undo: () => { if (this.model.undo()) this.view.autoFitCameras(false); },
-      redo: () => { if (this.model.redo()) this.view.autoFitCameras(false); },
-      stripMode: () => { this.model.toggleFlag("stripMode"); this.view.autoFit2D(); },
-      toggleGrid: () => this.model.toggleFlag("showGrid"),
-      onionSkin: () => this.model.toggleFlag("onionSkin"),
-      mirrorX: () => this.model.toggleFlag("mirrorX"),
-      prevSlice: () => this.model.setActiveSlice(this.model.activeSlice - 1),
-      nextSlice: () => this.model.setActiveSlice(this.model.activeSlice + 1),
-      axisTop: () => this.model.setAxis("top"),
-      axisFront: () => this.model.setAxis("front"),
-      axisBack: () => this.model.setAxis("back"),
-      axisLeft: () => this.model.setAxis("left"),
-      axisRight: () => this.model.setAxis("right"),
-      autoRotate: () => this.model.toggleFlag("autoRotate3D")
-    };
-    map[action]?.();
+  setAltPressed(pressed) {
+    this.isAltPressed = pressed;
+    document.body.classList.toggle("alt-eyedropper", pressed);
+    this.view.invalidate("ui");
   }
 
-  /* ==================== LOOP DE AUTO-ROTAÇÃO 3D ==================== */
+  recordShortcut(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const action = this.recordingShortcutAction;
+    if (e.key === "Escape") {
+      this.recordingShortcutAction = null;
+      this.view.renderShortcutsTable();
+      return;
+    }
+    const combo = e.key === "Backspace" ? "" : this.formatKeyCombo(e);
+    if (combo === null) return;
+    if (SpriteStackController.FIXED_SHORTCUTS[combo] || SpriteStackController.ARROWS[e.key] || e.code === "Space") {
+      this.view.toast("Esta tecla é fixa do programa. Escolha outra.", { error: true });
+      return;
+    }
+    this.recordingShortcutAction = null;
+    if (!combo) {
+      this.model.shortcuts[action] = "";
+      this.model.saveShortcuts();
+      this.model.emit("shortcutsChanged");
+      return;
+    }
+    const replaced = this.model.setShortcut(action, combo);
+    if (replaced) this.view.toast(`"${SpriteStackModel.SHORTCUT_LABELS[replaced]}" ficou sem atalho.`);
+  }
+
+  executeShortcutAction(action) {
+    const { model } = this;
+    if (SpriteStackView.TOOL_NAMES[action]) {
+      model.setTool(action);
+      return;
+    }
+    const axes = { axisTop: "top", axisFront: "front", axisBack: "back", axisLeft: "left", axisRight: "right" };
+    if (axes[action]) {
+      model.setAxis(axes[action]);
+      if (this.view.autoFit2DActive) this.view.autoFit2D();
+      return;
+    }
+    if (action === "brushDown") model.setBrushSize(model.brushSize - 1);
+    else if (action === "brushUp") model.setBrushSize(model.brushSize + 1);
+    else {
+      const aliases = {
+        stripMode: "toggleStripMode",
+        onionSkin: "toggleOnion",
+        mirrorX: "toggleMirrorX",
+        mirrorY: "toggleMirrorY",
+        autoRotate: "toggleAutoRotate",
+        fitView: "fitAll"
+      };
+      this.runAction(aliases[action] || action);
+    }
+  }
+
+  /* ==================== LOOP DE ANIMAÇÃO 3D ==================== */
 
   startAnimationLoop() {
-    let lastPulseRender = 0;
+    let lastPulse = 0;
+    let lastTick = performance.now();
     const tick = (now) => {
-      if (!document.hidden) {
-        if (this.model.autoRotate3D && !this.isInteracting3D) {
-          this.model.angle3D += 0.015;
-          this.view.render3D();
-          lastPulseRender = now;
-        } else if (this.model.pulseSlice3D && now - lastPulseRender >= 33) {
-          this.view.render3D();
-          lastPulseRender = now;
-        }
+      const { model, view } = this;
+      const elapsed = Math.min(100, now - lastTick);
+      lastTick = now;
+
+      if (this.rotationTarget !== null) {
+        const remaining = this.rotationTarget - model.angle3D;
+        const isDone = Math.abs(remaining) < 0.004;
+        model.angle3D = isDone ? this.rotationTarget : model.angle3D + remaining * (1 - Math.exp(-elapsed / 70));
+        if (isDone) this.rotationTarget = null;
+        view.invalidate("3d");
+      } else if (model.autoRotate3D && !this.drag3D) {
+        // Velocidade por tempo, igual em telas de 60 Hz e 144 Hz
+        model.angle3D += elapsed * 0.0009;
+        view.invalidate("3d");
+      } else if (model.pulseSlice3D && !view.reducedMotion && now - lastPulse >= 33) {
+        lastPulse = now;
+        view.invalidate("3d");
       }
       requestAnimationFrame(tick);
     };
